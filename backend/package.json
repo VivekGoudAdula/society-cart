@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "npm --prefix ../frontend run build:api",
+    "start": "npm run build && node --env-file-if-exists=.env dist/server.mjs",
     "import:sqlite": "node --env-file-if-exists=.env import-sqlite.mjs"
   },
   "dependencies": {

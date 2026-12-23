@@ -9,16 +9,32 @@ function attach(server: ViteDevServer | PreviewServer) {
     rooms(resolve(server.config.root, '../backend/rounds.sqlite')),
   )
 }
+const apiOrigin = process.env.SC_API_ORIGIN
+
 export default defineConfig({
   plugins: [
     react(),
     {
       name: 'hosted-accounts',
-      apply: (_, env) => env.mode === 'hosted',
+      apply: (_, env) => env.mode === 'hosted' || Boolean(apiOrigin),
       transformIndexHtml: () => [
         { tag: 'meta', attrs: { name: 'society-accounts', content: 'required' }, injectTo: 'head' },
       ],
     },
-    { name: 'society-rooms', configureServer: attach, configurePreviewServer: attach },
+    ...(apiOrigin
+      ? []
+      : [{ name: 'society-rooms', configureServer: attach, configurePreviewServer: attach }]),
   ],
+  server: apiOrigin
+    ? {
+        host: '127.0.0.1',
+        port: 5173,
+        proxy: {
+          '/api': {
+            target: apiOrigin,
+            changeOrigin: false,
+          },
+        },
+      }
+    : undefined,
 })
