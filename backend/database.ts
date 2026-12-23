@@ -5,7 +5,7 @@ type User = { _id: string; email: string; salt: string; hash: string };
 type Session = { _id: string; account: string; expires: Date };
 export async function connect(
   uri = process.env.MONGODB_URI,
-  name = process.env.MONGODB_DB || "society_cart",
+  name = process.env.MONGODB_DB || "society_cart_app",
 ) {
   if (!uri || (process.env.RENDER && !uri.startsWith("mongodb+srv://")))
     throw Error("Set MONGODB_URI to the Atlas connection string.");
