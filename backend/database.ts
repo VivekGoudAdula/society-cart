@@ -81,7 +81,12 @@ export async function connect(
         .toArray();
     }
     return { client, db, users, sessions, profiles, store };
-  } catch {
+  } catch (err) {
+    const info =
+      err instanceof Error
+        ? `${err.name}${"code" in err ? ` (${String((err as { code?: unknown }).code)})` : ""}`
+        : "unknown error";
+    console.error("MongoDB startup error:", info);
     await client?.close();
     throw Error(
       "MongoDB startup failed. Check credentials, database permissions and Atlas network access.",
