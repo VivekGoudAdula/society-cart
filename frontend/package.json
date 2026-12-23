@@ -1,0 +1,41 @@
+{
+  "name": "societycart",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "vite",
+    "build:web": "tsc --noEmit && vite build --mode hosted",
+    "build:api": "npm run check:server && esbuild ../backend/server.ts --platform=node --format=esm --bundle --external:mongodb --outfile=../backend/dist/server.mjs",
+    "build": "tsc --noEmit && vite build && npm run build:api",
+    "check:server": "tsc --noEmit --target ES2022 --module esnext --moduleResolution bundler --types node --strict --skipLibCheck ../backend/server.ts",
+    "start": "node --env-file-if-exists=../backend/.env ../backend/dist/server.mjs",
+    "test:e2e": "node e2e.mjs",
+    "test:pilot": "node e2e.mjs --split",
+    "test:mongo": "tsx --test ../backend/mongo.test.ts",
+    "preview": "vite preview",
+    "test": "tsx --test ../tests/*.test.ts",
+    "assets": "node assets.mjs",
+    "format": "prettier --write src ../tests *.ts *.mjs index.html"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.5",
+    "@fontsource-variable/manrope": "^5.2.5",
+    "lucide-react": "^0.545.0",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.1.10",
+    "@types/react-dom": "^19.1.10",
+    "@vitejs/plugin-react": "^4.7.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "sharp": "^0.35.6",
+    "tsx": "^4.20.5",
+    "typescript": "~5.9.2",
+    "vite": "^6.4.0"
+  }
+}

@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: society-cart-api
+    runtime: node
+    plan: free
+    buildCommand: npm --prefix backend ci --omit=dev && npm --prefix frontend ci --include=dev && npm --prefix frontend run build:api
+    startCommand: node backend/dist/server.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22.22.0"
+      - key: SC_API_ONLY
+        value: "1"
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: society_cart
+      - key: SC_ORIGIN
+        sync: false

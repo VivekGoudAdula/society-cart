@@ -1,0 +1,442 @@
+.sandbox {
+  background: var(--sage);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 20px;
+  margin-top: 18px;
+  color: var(--green);
+}
+.sandbox p {
+  font-size: 14px;
+  margin: 8px 0 0;
+}
+.sandbox .btn {
+  margin: 12px 8px 0 0;
+  font-size: 14px;
+  min-height: 44px;
+}
+.boutique,
+.shop-nav,
+.stock-row,
+.storefront,
+.shop-actions,
+.tier-edit,
+.tier-head,
+.bag-row,
+.revenue {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.boutique {
+  background: #e5f4d9;
+  border-radius: 28px;
+  overflow: hidden;
+  padding: 44px 38px 28px;
+  position: relative;
+  justify-content: space-between;
+  isolation: isolate;
+}
+.boutique:before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 21px;
+  background: repeating-linear-gradient(90deg, #26784f 0 36px, #fffbe9 36px 72px);
+  mask: radial-gradient(ellipse 18px 21px at 50% 0, #000 98%, transparent) 0 0/36px 100%;
+}
+.boutique h2 {
+  font-size: clamp(30px, 3.1vw, 48px);
+  margin: 14px 0 6px;
+}
+.boutique > div:first-child {
+  max-width: 65%;
+  overflow-wrap: anywhere;
+}
+.boutique small {
+  display: block;
+  margin: 9px 0 18px;
+}
+.store-status {
+  font-size: 12px;
+  border-radius: 18px;
+  background: white;
+  color: var(--green);
+  padding: 6px 12px;
+  font-weight: 650;
+}
+.shop-actions {
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 600;
+}
+.shop-actions button,
+.line-btn {
+  padding: 10px 14px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 32px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--green);
+}
+.shop-actions button:hover,
+.line-btn:hover,
+.line-btn[aria-pressed='true'] {
+  background: var(--sage);
+}
+.display-products {
+  width: 32%;
+  height: 190px;
+  position: relative;
+  mix-blend-mode: multiply;
+}
+.display-products .art {
+  position: absolute;
+  width: 46%;
+  bottom: 12%;
+  mix-blend-mode: normal;
+  animation: rise 0.6s both;
+}
+.display-products .art:nth-child(1) {
+  left: 11%;
+  transform: rotate(-9deg);
+}
+.display-products .art:nth-child(2) {
+  right: 6%;
+  bottom: 17%;
+  transform: rotate(8deg);
+}
+.display-products .art:nth-child(3) {
+  clip-path: polygon(
+    10% 92%,
+    17% 68%,
+    21% 43%,
+    18% 32%,
+    22% 22%,
+    48% 7%,
+    60% 8%,
+    85% 25%,
+    87% 35%,
+    82% 46%,
+    90% 78%,
+    93% 92%,
+    53% 96%
+  );
+  width: 39%;
+  left: 32%;
+  bottom: 0;
+}
+.display-products .art:nth-child(4) {
+  clip-path: polygon(
+    7% 70%,
+    9% 43%,
+    21% 36%,
+    10% 24%,
+    37% 16%,
+    52% 30%,
+    68% 18%,
+    87% 26%,
+    92% 46%,
+    97% 76%,
+    69% 90%,
+    46% 90%
+  );
+  width: 26%;
+  right: 10%;
+  bottom: -3%;
+}
+.shop-nav {
+  margin: 24px 0;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.shop-nav button {
+  font-weight: 580;
+  font-size: 14px;
+  border-radius: 28px;
+  padding: 12px 20px;
+  color: var(--muted);
+}
+.shop-nav button[aria-pressed='true'] {
+  background: var(--green);
+  color: white;
+}
+.merchant-body {
+  overflow-wrap: anywhere;
+}
+.merchant-body .round-tools {
+  margin: 0 0 20px;
+}
+.merchant-body .round-tools input,
+.storefront input,
+.shop-form input,
+.shop-form select {
+  border: 1px solid #d9e6da;
+  border-radius: 12px;
+  padding: 12px;
+  min-width: 0;
+  width: 100%;
+  font-size: 14px;
+  background: #fcfdfa;
+}
+.merchant-body .round-tools input {
+  flex: 1;
+  max-width: 350px;
+}
+.merchant-body .round-tools select {
+  margin-right: auto;
+}
+.merchant-body .btn {
+  min-height: 45px;
+  font-size: 14px;
+  gap: 8px;
+}
+.stock-row,
+.bag-row,
+.revenue {
+  display: grid;
+  grid-template-columns: 2.4fr 1fr 2.6fr 1fr 82px;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+  padding: 18px 0;
+}
+.stock-row b {
+  font-weight: 630;
+}
+.merchant-body small {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+}
+.tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tags span {
+  font-size: 12px;
+  background: #ebf6e5;
+  color: var(--green);
+  padding: 7px 9px;
+  border-radius: 10px;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.warn,
+.warn small,
+.shop-form [role='alert'] {
+  color: #aa511f;
+}
+.merchant-body > h3,
+.analysis > h3 {
+  margin: 28px 0 12px;
+}
+.bag-row {
+  grid-template-columns: 80px 1fr 90px 130px;
+  line-height: 1.55;
+}
+.revenue {
+  grid-template-columns: 1.4fr 2fr 1fr;
+}
+.analysis .metrics {
+  margin-block: 22px;
+}
+.analysis .metrics h2 {
+  font-size: clamp(20px, 2vw, 32px);
+}
+.shop-form {
+  display: grid;
+  gap: 16px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.shop-form label {
+  display: grid;
+  font-size: 13px;
+  font-weight: 580;
+  gap: 6px;
+  min-width: 0;
+}
+.shop-form .check {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.check input {
+  accent-color: var(--green);
+  width: 18px;
+  height: 18px;
+}
+.shop-form input:disabled {
+  background: #edf2eb;
+}
+.tier-head {
+  justify-content: space-between;
+}
+.tier-head button {
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 600;
+}
+.tier-edit {
+  align-items: flex-end;
+}
+.tier-edit button {
+  padding: 12px 0;
+}
+.shop-form p {
+  margin: 0;
+}
+.storefront {
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.storefront div {
+  flex: 1;
+  min-width: 140px;
+}
+.storefront p {
+  font-size: 14px;
+  margin-top: 4px;
+}
+.storefront input {
+  max-width: 245px;
+}
+.art.custom-product {
+  background: #eaf5dc;
+  color: var(--green);
+  display: inline-grid;
+  place-items: center;
+  border-radius: 16px;
+}
+.custom-product svg {
+  width: 55%;
+  height: 55%;
+}
+@media (max-width: 960px) {
+  .stock-row {
+    grid-template-columns: 2fr 0.8fr 1.3fr 0.85fr 74px;
+    gap: 10px;
+  }
+  .shop-nav button {
+    padding: 12px;
+  }
+  .display-products {
+    height: 130px;
+  }
+  .bag-row {
+    grid-template-columns: 70px 1fr 70px 116px;
+  }
+}
+@media (max-width: 760px) {
+  .boutique {
+    padding: 40px 18px 18px;
+  }
+  .boutique > div:first-child {
+    max-width: 100%;
+  }
+  .boutique h2 {
+    max-width: 70%;
+    font-size: 27px;
+  }
+  .boutique p {
+    font-size: 14px;
+    max-width: 70%;
+  }
+  .display-products {
+    position: absolute;
+    right: -1%;
+    top: 50px;
+    height: 95px;
+    width: 36%;
+  }
+  .shop-actions {
+    gap: 10px;
+    font-size: 13px;
+  }
+  .shop-actions button {
+    font-size: 13px;
+  }
+  .shop-nav {
+    flex-wrap: nowrap;
+    gap: 2px;
+    margin: 14px 0;
+    justify-content: space-between;
+  }
+  .shop-nav button {
+    font-size: 11px;
+    padding: 10px 5px;
+    flex: 1;
+    border-radius: 16px;
+  }
+  .shop-nav svg {
+    display: block;
+    margin: 0 auto 5px;
+  }
+  .merchant-body .round-tools input,
+  .storefront input {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .merchant-body .round-tools {
+    gap: 8px;
+  }
+  .merchant-body .round-tools select {
+    max-width: 48%;
+    font-size: 13px;
+  }
+  .merchant-body .btn {
+    padding: 0 12px;
+    font-size: 13px;
+  }
+  .stock-row {
+    grid-template-columns: repeat(3, 1fr);
+    font-size: 14px;
+    gap: 12px;
+  }
+  .stock-row .food {
+    grid-column: 1/3;
+  }
+  .stock-row .line-btn {
+    grid-area: 1/3;
+  }
+  .stock-row .tags {
+    grid-column: span 1;
+  }
+  .stock-row:has(.tags) {
+    grid-template-columns: 0.85fr 1.4fr 1fr;
+  }
+  .stock-row:has(.tags) .tags {
+    grid-column: 1/-1;
+    grid-row: 3;
+  }
+  .stock-row:has(.tags) > div:nth-child(4) {
+    grid-column: 3;
+  }
+  .bag-row,
+  .revenue {
+    grid-template-columns: 1fr 1fr;
+    font-size: 14px;
+  }
+  .bag-row div,
+  .revenue .meter {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .bag-row button {
+    grid-column: 1/-1;
+  }
+  .shop-form .tier-edit {
+    gap: 8px;
+  }
+  .merchant-body .metrics > .panel {
+    padding: 12px;
+  }
+}

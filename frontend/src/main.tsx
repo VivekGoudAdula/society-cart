@@ -1,0 +1,169 @@
+import { useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import './base.css'
+import './landing.css'
+import './studio.css'
+import Landing from './Landing'
+import Studio from './Studio'
+import { empty } from './round'
+import { roles } from './Shared'
+
+import { request, type Room, type RequestData } from './community'
+import Join from './Join'
+import { AccountGate, secured, type Profile } from './Account'
+import './community.css'
+import './pilot.css'
+const saved = () =>
+  JSON.parse(localStorage.getItem('society:profiles') || '[]') as {
+    code: string
+    token: string
+    label: string
+  }[]
+function App({ profiles }: { profiles?: Profile[] }) {
+  const [memberships, update] = useState(profiles)
+  const available = () => memberships ?? saved()
+  const [hash, route] = useState(location.hash)
+  const [auth, select] = useState(() =>
+    profiles
+      ? (profiles.find((p) => p.token === sessionStorage.getItem('society:current')) ?? profiles[0])
+          ?.token || ''
+      : sessionStorage.getItem('society:current') || localStorage.getItem('society:last') || '',
+  )
+  const [room, set] = useState<Room>()
+  const [error, fail] = useState('')
+  const [offline, disconnect] = useState(false)
+  const role = roles.find((r) => hash === '#app/' + r.id)
+  const invite = hash.startsWith('#join/')
+  function enter(data: Room) {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    const profile = { token: data.token, code: data.code, label: data.name + ' · ' + data.flat }
+    if (memberships) update([profile, ...memberships.filter((p) => p.token !== data.token)])
+    else
+      localStorage.setItem(
+        'society:profiles',
+        JSON.stringify([profile, ...saved().filter((p) => p.token !== profile.token)]),
+      )
+    sessionStorage.setItem('society:current', profile.token)
+    if (!secured) localStorage.setItem('society:last', profile.token)
+    set(data)
+    select(profile.token)
+    fail('')
+    disconnect(false)
+    if (!role || data.rehearsal) location.hash = 'app/resident'
+  }
+  function receive(data: Room) {
+    if (secured && data.token !== auth) {
+      location.reload()
+      return
+    }
+    set((prev) =>
+      prev && (prev.token !== data.token || prev.version >= data.version) ? prev : data,
+    )
+  }
+  async function send(body: RequestData) {
+    try {
+      const data = await request({
+        code: room?.code,
+        token: auth,
+        roundId: room?.round.id,
+        ...body,
+      })
+      receive(data)
+      fail('')
+      disconnect(false)
+      return true
+    } catch (e) {
+      fail((e as Error).message)
+      return false
+    }
+  }
+  useEffect(() => {
+    const profile = available().find((p) => p.token === auth)
+    if (!profile || !role) return
+    let live = true,
+      timer: number
+    async function poll() {
+      if (document.hidden) {
+        timer = window.setTimeout(poll, 3000)
+        return
+      }
+      try {
+        const data = await request({ ...profile, action: 'read' })
+        if (live) {
+          receive(data)
+          disconnect(false)
+        }
+      } catch {
+        if (live) disconnect(true)
+      }
+      if (live) timer = window.setTimeout(poll, secured ? 3000 : 1600)
+    }
+    poll()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [auth, role])
+  useEffect(() => {
+    const change = () => route(location.hash)
+    window.addEventListener('hashchange', change)
+    return () => window.removeEventListener('hashchange', change)
+  }, [])
+  useEffect(() => {
+    fail('')
+    if (role || invite || !hash || hash === '#top') window.scrollTo({ top: 0, behavior: 'instant' })
+    else document.getElementById(hash.slice(1))?.scrollIntoView()
+    document.title = role
+      ? role.label + ' · Society Cart'
+      : 'Society Cart — Good neighbours. Better prices.'
+  }, [hash])
+  if (invite || (role && !auth))
+    return (
+      <Join
+        key={hash}
+        profiles={available()}
+        enter={enter}
+        code={invite ? hash.slice(6) : secured ? '' : 'GREEN24'}
+      />
+    )
+  if (role) {
+    if (!room)
+      return (
+        <div className="waiting">
+          {offline ? 'Unable to connect. Retrying…' : 'Opening your society…'}{' '}
+          <a href="#join/">Switch society</a>
+        </div>
+      )
+    const cart = room.members.find((m) => m.flat === room.flat)!.packs
+    return (
+      <>
+        {(error || offline) && (
+          <button className="problem" role="alert" onClick={() => fail('')}>
+            {error || 'Connection lost. Reconnecting…'}
+          </button>
+        )}
+        <Studio
+          key={room.token + role.id + room.round.id + room.access?.join(',')}
+          room={room}
+          role={room.access && !room.access.includes(role.id) ? 'resident' : role.id}
+          cart={cart}
+          packed={room.packed}
+          send={send}
+        />
+      </>
+    )
+  }
+  return <Landing cart={empty()} />
+}
+function Root() {
+  const [hash, set] = useState(location.hash)
+  useEffect(() => {
+    const sync = () => set(location.hash)
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
+  if (secured && /^#(app|join)\//.test(hash))
+    return <AccountGate>{(a) => <App profiles={a.profiles} />}</AccountGate>
+  return <App />
+}
+createRoot(document.getElementById('root')!).render(<Root />)

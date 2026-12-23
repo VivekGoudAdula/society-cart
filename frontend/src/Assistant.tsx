@@ -1,0 +1,282 @@
+import { catalogue } from './catalog'
+import { useState, useRef, useEffect } from 'react'
+import { Check, Sparkles, Send, LoaderCircle, X, ArrowRight } from 'lucide-react'
+import type { Room } from './community'
+import { Art } from './Shared'
+import { combine, type Extraction, type Match } from './grocery'
+import { sum } from './round'
+
+const samples = [
+  ['English', 'Please add 5 kg basmati rice, 2 kg atta and 1 L milk'],
+  ['हिन्दी', 'मुझे दो किलो आटा और एक लीटर दूध चाहिए'],
+  ['తెలుగు', 'నాకు రెండు లీటర్లు పాలు మరియు ఒక కిలో టమాటాలు కావాలి'],
+  ['Hinglish', '2 packet atta aur 1 kg dal chahiye'],
+]
+const questions = {
+  choose: [
+    'Which product did you mean?',
+    'कौन सा उत्पाद चाहिए?',
+    'ఏ వస్తువు కావాలి?',
+    'Kaunsa product chahiye?',
+  ],
+  missing: ['How many packs?', 'कितने पैकेट चाहिए?', 'ఎన్ని ప్యాకెట్లు కావాలి?', 'Kitne packet chahiye?'],
+  size: [
+    'That quantity is unavailable. Choose whole packs.',
+    'पूरे पैकेट चुनें।',
+    'పూర్తి ప్యాకెట్లు ఎంచుకోండి.',
+    'Poore packet chunein.',
+  ],
+  unknown: [
+    'Not in this catalogue. Replace or skip?',
+    'दूसरा उत्पाद चुनें या छोड़ें।',
+    'మరొకటి ఎంచుకోండి లేదా వదిలేయండి.',
+    'Doosra item chunein ya skip karein.',
+  ],
+}
+type Props = { room: Room; initial: string; limits: number[]; apply: (counts: number[]) => void }
+export default function Assistant({ room, initial, limits, apply }: Props) {
+  const { goods, size } = catalogue(room.shop.products)
+  const [text, type] = useState(initial)
+  const [loading, wait] = useState(false)
+  const [result, set] = useState<Extraction>()
+  const [note, notify] = useState('')
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    if (initial) form.current?.scrollIntoView({ block: 'center' })
+  }, [])
+  const lang = /[\u0900-\u097f]/.test(text)
+    ? 1
+    : /[\u0c00-\u0c7f]/.test(text)
+      ? 2
+      : /aur|chahiye|doodh|mujhe|dena/i.test(text)
+        ? 3
+        : 0
+  async function match() {
+    if (!text.trim() || loading) return
+    notify('')
+    wait(true)
+    try {
+      const response = await fetch('/api/room', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'extract', code: room.code, token: room.token, text }),
+        signal: AbortSignal.timeout(19000),
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        notify(data.error)
+        return
+      }
+      if (!data.items.length) {
+        notify('No groceries found. Try a product and quantity.')
+        return
+      }
+      set(data)
+    } catch {
+      notify('Could not reach the shop. Your bag is unchanged. Try again.')
+    } finally {
+      wait(false)
+    }
+  }
+  const rows = result?.items || []
+  const counts = combine(rows, goods)
+  const over = counts?.findIndex((n, i) => n > limits[i]) ?? -1
+  function change(i: number, m?: Match) {
+    if (!result) return
+    const items = rows.flatMap((row, j) => (j !== i ? [row] : m ? [m] : []))
+    set(items.length ? { ...result, items } : undefined)
+  }
+  return (
+    <form
+      ref={form}
+      className="panel ai"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!result) match()
+      }}
+    >
+      <div className="ai-head">
+        <span className="icon-box">
+          <Sparkles />
+        </span>
+        <div>
+          <h3>Grocery assistant</h3>
+          <small>
+            {room.rehearsal
+              ? 'Practice list · Local catalogue matching'
+              : 'Private list · Sent to Groq for matching'}
+          </small>
+        </div>
+      </div>
+      {!result ? (
+        <>
+          <div className="composer">
+            <textarea
+              aria-label="Grocery message"
+              disabled={loading}
+              value={text}
+              maxLength={600}
+              rows={2}
+              onChange={(e) => {
+                type(e.target.value)
+                notify('')
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  match()
+                }
+              }}
+              placeholder="Tell me what you need, in any of four languages…"
+            />
+            <button
+              className="circle"
+              aria-label="Match grocery list"
+              disabled={loading || !text.trim()}
+            >
+              {loading ? <LoaderCircle className="spin" /> : <Send />}
+            </button>
+          </div>
+          <div className="suggestions">
+            {samples.map(([label, s]) => (
+              <button
+                key={label}
+                type="button"
+                disabled={loading}
+                onClick={() => {
+                  type(s)
+                  notify('')
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p role="status">{loading ? 'Checking ' + room.store + '’s catalogue…' : note}</p>
+        </>
+      ) : (
+        <>
+          <div className="quote">{text}</div>
+          <small>
+            {result.mode === 'groq'
+              ? 'Matched with Groq'
+              : result.mode === 'local'
+                ? room.rehearsal ? 'Private demo · Local matching' : 'Local matching · Groq not configured'
+                : 'Groq unavailable · Local matching'}{' '}
+            · Check every item before adding
+          </small>
+          {rows.map((row, i) => {
+            const { product: id, issue, packs } = row
+            const valid = id >= 0 && packs > 0 && packs <= limits[id]
+            return (
+              <div key={i} className={'match ' + (issue ? 'clarify' : '')}>
+                <div className="match-title">
+                  {goods[id] && <Art product i={id} />}
+                  <div>
+                    <b>{row.source}</b>
+                    <small>
+                      {issue ? questions[issue][lang] : goods[id].name + ' · ' + size(id, packs)}
+                    </small>
+                  </div>
+                  <button type="button" aria-label={'Skip ' + row.source} onClick={() => change(i)}>
+                    <X size={17} /> Skip
+                  </button>
+                </div>
+                <div className="answers">
+                  <select
+                    aria-label={'Product for ' + row.source}
+                    value={id}
+                    onChange={(e) =>
+                      change(i, {
+                        ...row,
+                        product: Number(e.target.value),
+                        issue: 'missing',
+                        packs: 0,
+                      })
+                    }
+                  >
+                    <option value={-1} disabled>
+                      Choose product
+                    </option>
+                    {goods.map(
+                      (g, j) =>
+                        g.active && (
+                          <option key={j} value={j} disabled={limits[j] === 0}>
+                            {g.name} · {size(j)}
+                            {!limits[j] ? ' · Sold out' : ''}
+                          </option>
+                        ),
+                    )}
+                  </select>
+                  <select
+                    aria-label={'Packs for ' + row.source}
+                    disabled={id < 0}
+                    value={valid ? packs : 0}
+                    onChange={(e) =>
+                      change(i, {
+                        ...row,
+                        packs: Number(e.target.value),
+                        issue: issue ? 'choose' : '',
+                      })
+                    }
+                  >
+                    <option disabled value={0}>
+                      Packs
+                    </option>
+                    {Array.from({ length: Math.min(999, limits[id] || 0) }, (_, n) => (
+                      <option key={n} value={n + 1}>
+                        {n + 1} {n ? 'packs' : 'pack'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {id >= 0 && (!limits[id] || packs > limits[id]) && (
+                  <small>
+                    {limits[id]
+                      ? 'Only ' + limits[id] + ' additional packs available.'
+                      : 'No stock left. Choose another item or skip.'}
+                  </small>
+                )}
+                {issue && valid && (
+                  <button
+                    className="resolve"
+                    type="button"
+                    onClick={() => change(i, { ...row, issue: '' })}
+                  >
+                    <Check size={17} /> Use {packs} × {goods[id].name} ({size(id)})
+                  </button>
+                )}
+              </div>
+            )
+          })}
+          {over >= 0 && (
+            <p role="alert">
+              Only {limits[over]} more packs of {goods[over].name} available. Reduce the combined
+              quantity.
+            </p>
+          )}
+          <div className="review-actions">
+            <button type="button" onClick={() => set(undefined)}>
+              Edit message
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={!counts || over >= 0}
+              onClick={() => {
+                if (counts && over < 0) {
+                  apply(counts)
+                  type('')
+                  set(undefined)
+                  notify('Added ' + sum(counts) + ' packs. Review your bag to confirm the order.')
+                }
+              }}
+            >
+              Add to bag <ArrowRight />
+            </button>
+          </div>
+        </>
+      )}
+    </form>
+  )
+}

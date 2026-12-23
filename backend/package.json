@@ -1,0 +1,14 @@
+{
+  "name": "society-cart-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "import:sqlite": "node --env-file-if-exists=.env import-sqlite.mjs"
+  },
+  "dependencies": {
+    "mongodb": "^7.10.1"
+  },
+  "devDependencies": {
+    "mongodb-memory-server-core": "^12.1.0"
+  }
+}

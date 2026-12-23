@@ -1,0 +1,439 @@
+import { migrate, merchant } from "./store";
+import { initialShop, type Shop } from "../frontend/src/catalog";
+import { first, manage, refresh } from "./rounds";
+import type { BuyingRound } from "../frontend/src/buying";
+import { randomUUID, randomBytes } from "node:crypto";
+import { sample, sum } from "../frontend/src/round";
+import { extract } from "./grocery";
+import { readFileSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { parseEnv } from "node:util";
+import { credentials, paymentFor, ticket, sandbox } from "./cashfree";
+import type { IncomingMessage, ServerResponse } from "node:http";
+
+type Member = {
+  name: string;
+  flat: string;
+  packs: number[];
+  token: string;
+  account?: string;
+  coordinator?: boolean;
+  merchant?: boolean;
+};
+export type Room = {
+  tickets?: Record<string, ReturnType<typeof ticket> & { created?: boolean }>;
+  rehearsal?: boolean;
+  shop: Shop;
+  round: BuyingRound;
+  history: BuyingRound[];
+  name: string;
+  store: string;
+  packed: boolean;
+  version: number;
+  members: Member[];
+  messages: { flat: string; name: string; text: string; time: number }[];
+};
+const clean = (v: unknown, max = 48) =>
+  typeof v === "string" && v.trim().length <= max ? v.trim() : "";
+function check(ok: unknown, message: string): asserts ok {
+  if (!ok) throw new Error(message);
+}
+function createRoom(name: string, store: string): Room {
+  return {
+    round: first(),
+    shop: initialShop(),
+    history: [],
+    name,
+    store,
+    version: 0,
+    packed: false,
+    members: [],
+    messages: [],
+  };
+}
+export interface RoomStore {
+  load(code: string): Promise<Room | undefined>;
+  save(code: string, room: Room, create?: boolean): Promise<boolean>;
+  seed?(room: Room): void;
+}
+export function roomApi(
+  path: string,
+  db: RoomStore,
+  gateway = sandbox,
+  getKeys = credentials,
+) {
+  const database = !db.seed;
+  async function persist(code: string, room: Room, create = false) {
+    check(
+      await db.save(code, room, create),
+      "Another order updated this society. Refresh and retry.",
+    );
+  }
+  async function payment(
+    code: string,
+    room: Room,
+    flat: string,
+    start: boolean,
+  ) {
+    const keys = getKeys(join(dirname(path), ".env"));
+    const amount = paymentFor(room.round, flat);
+    const id = room.round.id;
+    const ref = id + "-" + flat;
+    let t = room.tickets?.[ref];
+    const status = room.round.payments?.[flat];
+    if (status === "Paid") return { status };
+    if (!t || !status || status === "Expired") {
+      check(start, "Start a sandbox payment first.");
+      t = ticket(amount);
+      room.tickets = { ...room.tickets, [ref]: t };
+      room.round.payments = { ...room.round.payments, [flat]: "Pending" };
+      room.version++;
+      await persist(code, room);
+    }
+    check(t.amount === amount, "This bill changed. Refresh before paying.");
+    const result = await gateway(keys, t, !t.created);
+    // Reload after I/O so concurrent pickups, chat and other checkouts survive.
+    const current = await db.load(code);
+    check(current, "Society unavailable.");
+    const latest = current.tickets?.[ref];
+    const round = [current.round, ...current.history].find((r) => r.id === id);
+    check(
+      round && latest?.id === t.id && paymentFor(round, flat) === amount,
+      "Checkout changed. Refresh the bill.",
+    );
+    if (round.payments?.[flat] === "Paid") return { status: "Paid" };
+    current.tickets = { ...current.tickets, [ref]: { ...t, created: true } };
+    round.payments = { ...round.payments, [flat]: result.status };
+    current.version++;
+    await persist(code, current);
+    return start ? result : { status: result.status };
+  }
+  const demo = createRoom("Greenview Heights", "Sharma Kirana");
+  demo.members = sample.map(({ flat, packs }, i) => ({
+    flat,
+    packs,
+    token: randomUUID(),
+    name: ["Priya", "Arjun", "Meera"][i] || "Neighbour",
+  }));
+  demo.messages = [
+    "Welcome! Post your grocery lists here or use the private bag in Shop.",
+    "5 kg rice, 2 kg atta",
+    "Can we collect our bags at the main gate?",
+    "Yes, the store will pack each flat separately.",
+  ].map((text, i) => ({
+    name: demo.members[i % 3].name,
+    flat: demo.members[i % 3].flat,
+    text,
+    time: Date.now() - (4 - i) * 60000,
+  }));
+  db.seed?.(demo);
+  const limits = new Map<string, number[]>();
+  async function handle(body: any, account?: string) {
+    let { action } = body;
+    const practice = database && action === "rehearse";
+    if (practice) {
+      action = "create";
+      body = {
+        society: "Maple Grove · Demo",
+        store: "Anand Kirana",
+        name: "Asha",
+        flat: "A-110",
+      };
+    }
+    const token = database ? account : body.token;
+    if (database) check(account, "Sign in first.");
+    let code = clean(body.code, 12).toUpperCase();
+    let room: Room;
+    if (action === "create") {
+      code = randomBytes(database ? 6 : 4)
+        .toString("hex")
+        .toUpperCase();
+      room = createRoom(clean(body.society), clean(body.store));
+      if (practice) {
+        room.rehearsal = true;
+        room.members = [
+          "Priya",
+          "Arun",
+          "Meera",
+          "Dev",
+          "Ravi",
+          "Anu",
+          "Isha",
+          "Hari",
+          "Kavya",
+        ].map((name, i) => ({
+          name,
+          flat: "A-" + (101 + i),
+          token: randomUUID(),
+          account: "sample-" + randomUUID(),
+          packs: room.shop.products.map((_, index) => (index < 2 ? 1 : 0)),
+        }));
+        room.messages = [
+          {
+            name: "Priya",
+            flat: "A-101",
+            text: "One more bag of rice and we all get the lower price!",
+            time: Date.now(),
+          },
+        ];
+      }
+      check(room.name && room.store, "Enter a society and kirana name.");
+    } else {
+      const stored = await db.load(code);
+      check(stored, "Society not found. Check the invite code.");
+      room = stored;
+      if (room.rehearsal)
+        check(
+          !["join", "assignMerchant", "checkout", "verifyPayment"].includes(
+            action,
+          ),
+          "Unavailable in a private demo.",
+        );
+    }
+    const migrated = migrate(room);
+    const goods = room.shop.products;
+    if (refresh(room) || migrated) {
+      room.version++;
+      await persist(code, room);
+    }
+    let me = room.members.find((m) =>
+      database ? m.account === account : m.token === token,
+    );
+    if (action === "join" || action === "create") {
+      check(!database || !me, "You already belong to this society.");
+      const name = clean(body.name, 32),
+        flat = clean(body.flat, 14).toUpperCase().replace(/\s/g, "");
+      check(
+        name && /^[A-Z0-9][A-Z0-9-]*$/.test(flat),
+        "Enter your name and flat number, such as D-301.",
+      );
+      check(
+        !room.members.some(
+          (m) => m.flat.replaceAll("-", "") === flat.replaceAll("-", ""),
+        ),
+        "That flat has already joined. Use a different flat or return to your saved profile.",
+      );
+      me = { name, flat, token: randomUUID(), packs: goods.map(() => 0) };
+      if (database)
+        Object.assign(me, {
+          account,
+          coordinator: action === "create",
+          merchant: !!practice,
+        });
+      room.members.push(me);
+    }
+    check(me, "Join this society first.");
+    if (database) {
+      // A second tab can switch accounts between rendering a bag and submitting it.
+      if (body.token !== undefined && action !== "join" && action !== "create")
+        check(me.token === body.token, "Access denied.");
+      const shared = [
+        "create",
+        "join",
+        "read",
+        "chat",
+        "order",
+        "checkout",
+        "verifyPayment",
+        "extract",
+      ];
+      const store = [
+        "stock",
+        "profile",
+        "product",
+        "checkBag",
+        "pack",
+        "closeRound",
+      ];
+      const admin = [
+        "plan",
+        "discardPlan",
+        "newRound",
+        "editRound",
+        "closeRound",
+        "reopen",
+        "collect",
+        "finish",
+        "assignMerchant",
+      ];
+      check(
+        shared.includes(action) ||
+          (me.merchant && store.includes(action)) ||
+          (me.coordinator && admin.includes(action)),
+        "Access denied.",
+      );
+    }
+    if (!["join", "create", "chat", "read", "extract"].includes(action)) {
+      check(
+        (body.roundId ?? (database ? undefined : 1)) === room.round.id,
+        "The active round changed. Refresh and try again.",
+      );
+    }
+    if (action === "order" || action === "extract")
+      check(room.shop.open, "The shop is paused.");
+    if (action === "checkout" || action === "verifyPayment") {
+      check(body.roundId === room.round.id, "Select the current round.");
+      return payment(code, room, me.flat, action === "checkout");
+    }
+    if (action === "extract") {
+      check(room.round.status === "Open", "The round is closed.");
+      const text = clean(body.text, 600);
+      check(text, "Enter a grocery message of up to 600 characters.");
+      const file = join(dirname(path), ".env");
+      const key = room.rehearsal
+        ? ""
+        : process.env.GROQ_API_KEY?.trim() ||
+          (path !== ":memory:" && existsSync(file)
+            ? parseEnv(readFileSync(file, "utf8")).GROQ_API_KEY?.trim()
+            : "");
+      if (key) {
+        const recent = (limits.get(token) || []).filter(
+          (t) => Date.now() - t < 60000,
+        );
+        check(
+          recent.length < 12,
+          "Please wait a minute before matching another list.",
+        );
+        limits.set(token, [...recent, Date.now()]);
+      }
+      return extract(text, key || "", fetch, goods);
+    }
+    if (database && action === "assignMerchant") {
+      check(
+        body.flat === "" || room.members.some((m) => m.flat === body.flat),
+        "Choose a member.",
+      );
+      for (const member of room.members)
+        member.merchant = member.flat === body.flat;
+    } else if (["profile", "product", "stock", "checkBag"].includes(action))
+      merchant(room, body);
+    else if (action === "chat") {
+      const text = clean(body.text, 600);
+      check(text, "Enter a message of up to 600 characters.");
+      room.messages.push({
+        text,
+        name: me.name,
+        flat: me.flat,
+        time: Date.now(),
+      });
+    } else if (action === "order") {
+      check(!room.packed, "The store has already packed this round.");
+      check(room.round.status === "Open", "This round is closed.");
+      const packs = body.packs;
+      check(
+        (!database && body.revision === undefined) ||
+          body.revision === room.shop.revision,
+        "Catalogue updated. Review your bag and retry.",
+      );
+      check(
+        Array.isArray(packs) &&
+          packs.length === goods.length &&
+          packs.every((n) => Number.isInteger(n) && n >= 0),
+        "Invalid bag.",
+      );
+      check(
+        goods.every((g, i) => g.active || !packs[i]),
+        "Remove unavailable items first.",
+      );
+      const other = room.members.filter((m) => m !== me);
+      goods.forEach((g, i) =>
+        check(
+          packs[i] + sum(other.map((m) => m.packs[i])) <= g.stock,
+          "Stock changed. Reduce " + g.name + " and try again.",
+        ),
+      );
+      me.packs = packs;
+    } else if (!["join", "create", "read"].includes(action)) {
+      manage(room, body);
+    }
+    if (action !== "read") {
+      room.version++;
+      await persist(code, room, action === "create");
+    }
+    const access = database
+      ? [
+          "resident",
+          ...(me.coordinator ? ["coordinator"] : []),
+          ...(me.merchant ? ["merchant"] : []),
+        ]
+      : undefined;
+    const members = room.members.map(({ name, flat, packs, merchant }) => ({
+      name,
+      flat,
+      packs,
+      merchant,
+    }));
+    if (database && !me.coordinator && !me.merchant) {
+      const mine = me.flat;
+      const totals = goods.map((_, i) =>
+        sum(members.filter((m) => m.flat !== mine).map((m) => m.packs[i] || 0)),
+      );
+      members.splice(
+        0,
+        members.length,
+        ...members.filter((m) => m.flat === mine),
+        { name: "Neighbours", flat: "*", packs: totals, merchant: undefined },
+      );
+      room.shop.log = [];
+      for (const round of [room.round, ...room.history]) {
+        round.orders = round.orders?.filter((o) => o.flat === mine);
+        round.collected = round.collected.filter((f) => f === mine);
+        round.prepared = round.prepared?.filter((f) => f === mine);
+        if (round.payments)
+          round.payments = Object.fromEntries(
+            Object.entries(round.payments).filter(([f]) => f === mine),
+          );
+      }
+    }
+    const { tickets: privateTickets, ...visible } = room;
+    return {
+      ...visible,
+      access,
+      memberCount: room.members.length,
+      orderingCount: room.members.filter((m) => sum(m.packs)).length,
+      code,
+      token: me.token,
+      flat: me.flat,
+      members,
+    };
+  }
+  return async function api(
+    req: IncomingMessage,
+    res: ServerResponse,
+    account?: string,
+  ) {
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      check(
+        req.method === "POST" &&
+          req.headers["content-type"] === "application/json",
+        "Expected JSON.",
+      );
+      let payload = "";
+      req.setEncoding("utf8");
+      for await (const part of req) {
+        payload += part;
+        check(payload.length < 5000, "Request too large.");
+      }
+      const data = await handle(JSON.parse(payload), account);
+      res.end(JSON.stringify(data));
+    } catch (e) {
+      res.statusCode =
+        e instanceof Error && e.message.startsWith("Another order")
+          ? 409
+          : e instanceof Error &&
+              ["Access denied.", "Join this society first."].includes(e.message)
+            ? 403
+            : 400;
+      res.end(
+        JSON.stringify({
+          error:
+            e instanceof Error && !("code" in e) && e.constructor === Error
+              ? e.message
+              : "Request failed.",
+        }),
+      );
+    }
+  };
+}

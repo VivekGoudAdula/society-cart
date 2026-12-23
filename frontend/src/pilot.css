@@ -1,0 +1,218 @@
+.studio .tabs:has(> a:only-child) {
+  display: none;
+}
+.studio-title {
+  padding-block: clamp(22px, 3vw, 36px) 22px;
+}
+.studio .identity button:focus-visible {
+  border-radius: 12px;
+}
+.practice-entry,
+.tier-strip {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  border-radius: 20px;
+  text-align: left;
+  padding: 17px 22px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.practice-entry {
+  background: #154e37;
+  color: white;
+  font-weight: 700;
+  margin: 22px 0 12px;
+  box-shadow: 0 8px 20px #154e3714;
+}
+.practice-entry svg {
+  color: var(--lime);
+  flex: none;
+}
+.practice-entry span,
+.tier-strip div {
+  flex: 1;
+}
+.practice-entry small,
+.tier-strip small {
+  display: block;
+  font-weight: 500;
+}
+.practice-entry small {
+  color: #d3eadc;
+  margin-top: 3px;
+}
+.practice-entry:hover {
+  background: var(--green);
+}
+.tier-strip {
+  margin: -8px 0 20px;
+  background: white;
+  border: 1px solid var(--line);
+}
+.tier-strip .art {
+  width: 44px;
+  flex: none;
+}
+.tier-strip strong {
+  font-family: var(--heading);
+  font-size: 17px;
+  letter-spacing: -0.03em;
+}
+.tier-strip.unlocked {
+  background: #ebfad9;
+  color: #105336;
+  border-color: #cae9ae;
+}
+.tier-strip b {
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+.tier-strip s {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 16px;
+}
+.tier-track {
+  width: 24%;
+  height: 8px;
+  border-radius: 12px;
+  background: #e6efe4;
+  overflow: hidden;
+}
+.tier-track span {
+  display: block;
+  background: var(--green);
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.4s;
+}
+.identity {
+  flex-wrap: wrap;
+}
+.studio-title > div:first-child {
+  min-width: 0;
+}
+.welcome input:focus,
+.ai textarea:focus {
+  background: white;
+  border-color: var(--green);
+  outline: 3px solid #176b451a;
+}
+.welcome .role-row {
+  margin-top: 12px;
+}
+.studio .tabs a {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.studio .tabs a:hover,
+.identity a:hover,
+.identity button:not(.btn):hover {
+  color: #0d4e31;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.studio .power h3,
+.catalogue b {
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tier-strip,
+  .welcome,
+  .studio main {
+    animation: enter-panel 0.35s ease-out both;
+  }
+  .catalogue article {
+    transition:
+      box-shadow 0.2s,
+      border-color 0.2s;
+  }
+  .catalogue article:hover {
+    box-shadow: 0 9px 24px #183f2510;
+    border-color: #b1d7bb;
+  }
+  .quantity button:active {
+    transform: scale(0.9);
+  }
+  @keyframes enter-panel {
+    from {
+      opacity: 0;
+      translate: 0 5px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+}
+@media (max-width: 760px) {
+  .studio .tabs a {
+    flex-direction: column;
+    flex: 1;
+    gap: 2px;
+  }
+  .tier-strip,
+  .practice-entry {
+    gap: 10px;
+    padding: 14px 16px;
+    flex-wrap: wrap;
+  }
+  .tier-track {
+    width: 100%;
+    height: 6px;
+  }
+  .tier-strip strong {
+    font-size: 15px;
+  }
+  .tier-strip b {
+    width: 100%;
+    margin-left: 54px;
+    font-size: 18px;
+  }
+  .identity {
+    gap: 12px;
+    font-size: 13px;
+  }
+  .identity .btn {
+    padding: 0 10px;
+  }
+  .studio .catalogue {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .studio .catalogue article {
+    overflow-wrap: anywhere;
+    padding-inline: 8px;
+  }
+  .studio .catalogue .quantity {
+    gap: 5px;
+    width: 100%;
+  }
+  .studio .catalogue .quantity button {
+    width: 34px;
+    height: 34px;
+  }
+  .studio {
+    padding-bottom: 92px;
+  }
+  .jump-bag {
+    bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .resident-nav button {
+    min-width: 0;
+    padding: 12px 5px;
+  }
+  .resident-nav svg {
+    display: block;
+    margin: 0 auto 4px;
+  }
+}
+@media print {
+  .merchant-access,
+  .tier-strip,
+  .jump-bag {
+    display: none;
+  }
+}

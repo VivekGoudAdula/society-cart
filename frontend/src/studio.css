@@ -1,0 +1,308 @@
+.studio {
+  background: #f5f9f5;
+  min-height: 100vh;
+  padding-bottom: 30px;
+}
+.jump-bag {
+  display: none;
+}
+.studio main {
+  max-width: 1180px;
+}
+.studio-title,
+.tabs,
+.composer,
+.quantity,
+.suggestions,
+.metrics,
+.shopping,
+.catalogue {
+  display: flex;
+  gap: 18px;
+}
+.studio-title,
+.quantity,
+.composer {
+  justify-content: space-between;
+  align-items: center;
+}
+.studio-title {
+  padding: 48px 0 28px;
+}
+.studio-title h2 {
+  font-size: clamp(32px, 4vw, 46px);
+  margin: 10px 0;
+}
+.studio .head > a:last-child,
+.reset,
+.orders a {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--green);
+}
+.studio svg {
+  vertical-align: middle;
+  margin-right: 4px;
+}
+.tabs {
+  border-bottom: 1px solid #d3e3d7;
+  margin-bottom: 25px;
+  gap: 32px;
+}
+.tabs a {
+  font-weight: 550;
+  color: var(--muted);
+  padding: 0 2px 16px;
+  font-size: 15px;
+}
+.tabs [aria-current] {
+  border-bottom: 3px solid var(--green);
+  color: var(--green);
+}
+.panel {
+  background: white;
+  border: 1px solid #e3ece4;
+  box-shadow: 0 6px 18px #22463106;
+  border-radius: 24px;
+  padding: 26px;
+  min-width: 0;
+}
+.shopping,
+.catalogue,
+.metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1.95fr) minmax(310px, 1fr);
+  align-items: start;
+}
+.catalogue {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 18px;
+}
+.catalogue article {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 15px;
+}
+.catalogue .art {
+  width: 80px;
+}
+.catalogue s {
+  font-size: 14px;
+  color: var(--muted);
+}
+.quantity {
+  background: var(--sage);
+  border-radius: 28px;
+  color: var(--green);
+}
+.quantity button {
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  border-radius: 50%;
+}
+.quantity button:hover {
+  background: #e2f6d9;
+}
+.quantity button:nth-child(2) {
+  order: 3;
+}
+.quantity svg {
+  width: 16px;
+  margin: 0;
+}
+.studio button:disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.studio aside {
+  position: sticky;
+  top: 116px;
+}
+.panel h3 + small,
+.panel .btn + small {
+  display: block;
+  margin-top: 10px;
+}
+.studio aside p {
+  padding: 28px 0;
+}
+.studio aside .line {
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+.studio aside .line:nth-last-child(4) {
+  color: var(--green);
+}
+.studio aside .btn {
+  width: 100%;
+  margin-top: 24px;
+}
+.composer {
+  background: #f6faf4;
+  border: 1px solid var(--line);
+  padding: 5px 6px 5px 16px;
+  border-radius: 32px;
+  margin: 20px 0 14px;
+}
+.composer input {
+  width: 100%;
+  min-width: 0;
+  background: none;
+  border: 0;
+  font-size: 15px;
+}
+.composer .circle {
+  background: var(--green);
+  color: white;
+}
+.composer svg {
+  margin: 0;
+}
+.suggestions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.suggestions button,
+.orders .line button {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  font-size: 13px;
+  padding: 8px 12px;
+}
+.suggestions button:hover,
+.orders .line button[aria-pressed='true'] {
+  background: #eaf8e2;
+  color: var(--green);
+  border-color: #cee8c3;
+}
+.studio form p:not(:empty) {
+  margin-top: 16px;
+  font-size: 14px;
+}
+.local-note {
+  text-align: center;
+  padding: 24px 0;
+  font-size: 13px;
+}
+.metrics {
+  grid-template-columns: repeat(4, 1fr);
+  margin-bottom: 18px;
+}
+.metrics h2 {
+  font-size: 30px;
+  margin: 8px 0 0;
+}
+.metrics > div:last-child {
+  background: #dcf8ba;
+}
+.orders a {
+  margin-left: auto;
+}
+.orders .btn {
+  margin-top: 24px;
+}
+.table-wrap {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+}
+th,
+td {
+  padding: 14px;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.6;
+}
+th {
+  background: var(--sage);
+  font-weight: 600;
+}
+td:first-child {
+  white-space: nowrap;
+  font-weight: 600;
+}
+td .art {
+  width: 42px;
+  vertical-align: middle;
+  margin-right: 10px;
+}
+@media (max-width: 960px) {
+  .catalogue,
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .tabs {
+    gap: 12px;
+  }
+  .tabs a {
+    font-size: 14px;
+  }
+}
+@media (max-width: 760px) {
+  .jump-bag {
+    display: flex;
+    position: fixed;
+    z-index: 4;
+    bottom: 20px;
+    left: 5%;
+    width: 90%;
+    box-shadow: var(--shadow);
+  }
+  .studio-title {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 26px 0;
+  }
+  .tabs {
+    text-align: center;
+    justify-content: space-around;
+  }
+  .tabs a {
+    font-size: 13px;
+  }
+  .tabs svg {
+    display: block;
+    margin: 0 auto 6px;
+  }
+  .shopping {
+    grid-template-columns: 100%;
+  }
+  .studio aside {
+    position: static;
+  }
+  .orders .line {
+    flex-wrap: wrap;
+  }
+  .orders a {
+    margin: 0;
+  }
+  .panel {
+    padding: 18px;
+    border-radius: 18px;
+  }
+  .catalogue,
+  .metrics {
+    gap: 10px;
+  }
+  .catalogue article {
+    font-size: 14px;
+  }
+  .studio-title p {
+    font-size: 14px;
+  }
+  .metrics h2 {
+    font-size: 23px;
+  }
+  .metrics small {
+    font-size: 12px;
+  }
+}

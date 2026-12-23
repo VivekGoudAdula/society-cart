@@ -1,0 +1,9 @@
+**/.env
+**/.env.*
+**/*.sqlite*
+**/node_modules
+**/dist
+pilot-output
+assets
+tests
+.vercel
