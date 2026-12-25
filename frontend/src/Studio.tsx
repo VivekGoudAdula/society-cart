@@ -32,7 +32,7 @@ export default function Studio({ cart, role, room, send, accountName, membership
     <div className="studio">
       <header>
         <div className="wrap head">
-          <Logo />
+          <Logo href={room.access ? '#app/' + role : '#top'} />
           {accountName && <span>{accountName} · {role === 'merchant'?'Kirana Merchant':role === 'coordinator'?'Society Coordinator':'Resident'}</span>}
           {room.access ? (
             <SignOut />

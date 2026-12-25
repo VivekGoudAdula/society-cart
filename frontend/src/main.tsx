@@ -185,6 +185,23 @@ function Root() {
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
+  useEffect(() => {
+    if (!secured || /^#(app|join)\//.test(hash) || hash === '#auth') return
+    let live = true
+    fetch('/api/auth/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((account) => {
+        if (live && account?.role) location.hash = 'app/' + account.role
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [hash])
   if (secured && (/^#(app|join)\//.test(hash) || hash==='#auth'))
     return <AccountGate>{(a) => <App key={a.email} account={a} profiles={a.profiles} />}</AccountGate>
   return <App />

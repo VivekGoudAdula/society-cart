@@ -22,9 +22,9 @@ export const roles = [
     description: 'Check stock and pack a bulk order.',
   },
 ]
-export function Logo() {
+export function Logo({ href = '#top' }: { href?: string }) {
   return (
-    <a href="#top" className="logo" aria-label="Society Cart home">
+    <a href={href} className="logo" aria-label="Society Cart home">
       <img src="/cart.svg" alt="" />
       societycart<span>.</span>
     </a>
