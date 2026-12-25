@@ -247,6 +247,7 @@
 /* Header role badge, red sign out, and full-width resident workspace */
 .studio main {
   max-width: 1340px;
+  padding-top: 10px;
 }
 .studio .head > span {
   background: #edf5ea;
@@ -281,7 +282,7 @@
 }
 .resident-workspace > .simple-nav {
   position: sticky;
-  top: 96px;
+  top: clamp(92px, 7vw, 114px);
   padding: 8px;
   border: 1px solid #dfe9dc;
   border-radius: 18px;
@@ -296,7 +297,19 @@
   box-shadow: 0 5px 14px rgba(23, 107, 69, 0.10);
 }
 .studio-title {
-  padding-block: 24px 18px;
+  padding-block: clamp(26px, 3vw, 38px) 20px;
+}
+.studio-title,
+.simple-workspace,
+.simple-workspace > *,
+.simple-list,
+.simple-list h2,
+.simple-list h3,
+.simple-hero,
+.receipt,
+.history-card,
+.panel {
+  scroll-margin-top: clamp(92px, 7vw, 114px);
 }
 .studio-title h2 { letter-spacing: -.045em; }
 .conversation {
@@ -304,7 +317,7 @@
   width: 100%;
   margin: 0;
   border-radius: 22px;
-  height: clamp(500px, calc(100dvh - 250px), 740px);
+  height: clamp(320px, calc(100dvh - 280px), 700px);
   display: flex;
   flex-direction: column;
 }
@@ -365,6 +378,7 @@
 }
 
 @media (max-width: 760px) {
+  html { scroll-padding-top: 84px; }
   .studio .head > span {
     display: none;
   }
@@ -383,10 +397,22 @@
     min-height: 52px;
     padding: 8px 11px;
   }
-  .studio-title { padding-block: 18px 14px; }
+  .studio-title { padding-block: 20px 14px; }
+  .studio-title,
+  .simple-workspace,
+  .simple-workspace > *,
+  .simple-list,
+  .simple-list h2,
+  .simple-list h3,
+  .simple-hero,
+  .receipt,
+  .history-card,
+  .panel {
+    scroll-margin-top: 84px;
+  }
   .conversation {
     border-radius: 16px;
-    height: min(500px, max(270px, calc(100dvh - 260px)));
+    height: clamp(260px, calc(100dvh - 330px), 460px);
   }
   .conversation .ai-chat-reply,
   .inline-assistant {
@@ -514,7 +540,6 @@
   .simple-workspace { display: block; }
   .simple-workspace > .simple-nav { flex-direction: row; overflow-x: auto; margin-bottom: 16px; }
   .simple-workspace > .simple-nav button { flex: 0 0 auto; padding: 10px; }
-  .conversation { height: min(560px, max(300px, calc(100dvh - 265px))); }
   .simple-grid { grid-template-columns: 1fr; }
   .simple-nav { margin-inline: -2px; }
   .simple-list { padding: 20px; }

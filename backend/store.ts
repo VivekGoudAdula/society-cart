@@ -8,6 +8,7 @@ import {
 } from "../frontend/src/catalog";
 import type { BuyingRound, Order } from "../frontend/src/buying";
 import { sum } from "../frontend/src/round";
+import { isParserFragment } from "./grocery";
 type State = {
   shop: Shop;
   store: string;
@@ -88,6 +89,15 @@ export function migrate(s: State) {
   let changed = false;
   for (const p of s.shop.products) {
     if (migrateProduct(p, seededByName)) changed = true;
+  }
+  for (const round of [s.round, ...(s.history || [])]) {
+    if (round?.requests?.length) {
+      const cleaned = round.requests.filter((req) => !isParserFragment(req.itemName));
+      if (cleaned.length !== round.requests.length) {
+        round.requests = cleaned;
+        changed = true;
+      }
+    }
   }
   return changed;
 }

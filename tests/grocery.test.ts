@@ -60,3 +60,43 @@ test("fallback is explicit when rate limited and combines repeated items", async
   assert.equal(r.mode, "unavailable");
   assert.equal(combine(r.items)?.[3], 3);
 });
+test("restatement phrases, canonical names, deduplication, and chatter filtering", async () => {
+  // 1. "2 packs of basmati rice, total 10 kg" -> single line, 2 packs (10 kg), no unlisted fragment
+  const restatement = await extract("2 packs of basmati rice, total 10 kg", "");
+  assert.equal(restatement.items.length, 1);
+  assert.equal(restatement.items[0].product, 0);
+  assert.equal(restatement.items[0].packs, 2);
+  assert.equal(restatement.items[0].issue, "");
+
+  // Parenthetical and duplicate restatement forms
+  const parens = await extract("2 packs of basmati rice (10 kg)", "");
+  assert.equal(parens.items.length, 1);
+  assert.equal(parens.items[0].product, 0);
+  assert.equal(parens.items[0].packs, 2);
+
+  const dup = await extract("2 packs of basmati rice, 10 kg basmati rice total", "");
+  assert.equal(dup.items.length, 1);
+  assert.equal(dup.items[0].packs, 2);
+
+  // 2. "basmati rice 10 kg" -> identical single line
+  const plain = await extract("basmati rice 10 kg", "");
+  assert.equal(plain.items.length, 1);
+  assert.equal(plain.items[0].product, 0);
+  assert.equal(plain.items[0].packs, 2);
+
+  // 3. "2 kg atta aur 1 litre doodh" -> two clean catalogue lines
+  const hindi = await extract("2 kg atta aur 1 litre doodh", "");
+  assert.equal(hindi.items.length, 2);
+  assert.deepEqual(combine(hindi.items), [0, 2, 0, 1, 0, 0]);
+
+  // 4. "good morning" -> zero items (no chatter turned into unlisted)
+  const chatter = await extract("good morning", "");
+  assert.equal(chatter.items.length, 0);
+
+  // Unlisted item with "of" or quantity restatement strips prefixes/quantities cleanly
+  const unlistedClean = await extract("3 kg of organic quinoa, total 3 kg", "");
+  assert.equal(unlistedClean.items.length, 1);
+  assert.equal(unlistedClean.items[0].product, -1);
+  assert.equal(unlistedClean.items[0].itemName, "Organic Quinoa");
+  assert.equal(unlistedClean.items[0].quantity, 3);
+});

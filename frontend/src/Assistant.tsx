@@ -50,7 +50,7 @@ export default function Assistant({ room, initial, initialResult, limits, apply,
   const [note, notify] = useState('')
   const form = useRef<HTMLFormElement>(null)
   useEffect(() => {
-    if (initial) form.current?.scrollIntoView({ block: 'center' })
+    if (initial) form.current?.scrollIntoView({ block: 'nearest' })
   }, [])
   const lang = /[\u0900-\u097f]/.test(text)
     ? 1

@@ -99,10 +99,44 @@ const FILLER_WORDS = new Set([
   "me",
   "get",
   "some",
+  "of",
+  "the",
+  "a",
+  "an",
+  "for",
+  "with",
+  "from",
+  "in",
+  "on",
+  "to",
+  "per",
+  "each",
+  "every",
+  "all",
+  "total",
+  "altogether",
+  "that",
+  "is",
+  "was",
+  "are",
+  "which",
+  "meaning",
+  "equals",
+  "equal",
+  "approx",
+  "approximately",
+  "around",
+  "about",
+  "only",
+  "just",
+  "same",
+  "ie",
+  "i.e",
   "mujhe",
   "chahiye",
   "dena",
   "bhi",
+  "do",
   "do.",
   "कृपया",
   "मुझे",
@@ -111,6 +145,158 @@ const FILLER_WORDS = new Set([
   "నాకు",
   "కావాలి",
   "ఇవ్వండి",
+]);
+
+const CHATTER_WORDS = new Set([
+  "good",
+  "morning",
+  "afternoon",
+  "evening",
+  "night",
+  "hello",
+  "hi",
+  "hey",
+  "bye",
+  "goodbye",
+  "namaste",
+  "ok",
+  "okay",
+  "yes",
+  "no",
+  "yeah",
+  "yep",
+  "nope",
+  "sure",
+  "fine",
+  "great",
+  "nice",
+  "cool",
+  "awesome",
+  "thanks",
+  "thank",
+  "you",
+  "welcome",
+  "sorry",
+  "everyone",
+  "guys",
+  "folks",
+  "neighbours",
+  "neighbors",
+  "friend",
+  "friends",
+  "bhai",
+  "sir",
+  "madam",
+  "maam",
+  "ji",
+  "flat",
+  "gate",
+  "main",
+  "lobby",
+  "society",
+  "delivery",
+  "deliver",
+  "delivered",
+  "collect",
+  "collection",
+  "pickup",
+  "pick",
+  "up",
+  "round",
+  "open",
+  "close",
+  "closed",
+  "today",
+  "tomorrow",
+  "yesterday",
+  "now",
+  "later",
+  "soon",
+  "time",
+  "when",
+  "what",
+  "where",
+  "who",
+  "why",
+  "how",
+  "will",
+  "would",
+  "can",
+  "could",
+  "should",
+  "did",
+  "does",
+  "have",
+  "has",
+  "had",
+  "be",
+  "been",
+  "it",
+  "its",
+  "this",
+  "these",
+  "those",
+  "my",
+  "our",
+  "your",
+  "we",
+  "they",
+  "he",
+  "she",
+  "there",
+  "here",
+  "coming",
+  "come",
+  "ready",
+  "done",
+  "sent",
+  "send",
+  "ordered",
+  "order",
+  "added",
+  "price",
+  "cost",
+  "bill",
+  "paid",
+  "pay",
+  "cash",
+  "upi",
+  "store",
+  "shop",
+  "kirana",
+  "item",
+  "items",
+  "haan",
+  "nahi",
+  "theek",
+  "achha",
+  "accha",
+  "acha",
+  "kya",
+  "kab",
+  "kahan",
+  "kaise",
+]);
+
+const RESTATEMENT_WORDS = new Set([
+  "total",
+  "altogether",
+  "that",
+  "is",
+  "which",
+  "meaning",
+  "equals",
+  "equal",
+  "approx",
+  "approximately",
+  "around",
+  "about",
+  "only",
+  "same",
+  "ie",
+  "i.e",
+  "in",
+  "all",
 ]);
 
 const MEASURES: Record<string, string> = {
@@ -202,7 +388,58 @@ function similarity(a: string, b: string): number {
   return (maxLen - editDistance(a, b)) / maxLen;
 }
 
-/** Parse a single requested line into item name, quantity, and unit. */
+/** Strip numbers, measures, fillers, and punctuation from a candidate item phrase. */
+export function cleanProductPhrase(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[०-९౦-౯]/g, (d) =>
+      String(d.charCodeAt(0) - (d.charCodeAt(0) >= 3174 ? 3174 : 2406)),
+    )
+    .replace(/(\d)(?=[^\d\s.,])/gu, "$1 ")
+    .replace(/[()[\]{}.,!?:"'“”]/g, " ")
+    .split(/\s+/)
+    .filter(
+      (w) =>
+        w &&
+        !/^\d+(\.\d+)?$/.test(w) &&
+        !Object.hasOwn(NUMBERS, w) &&
+        !Object.hasOwn(MEASURES, w) &&
+        !FILLER_WORDS.has(w),
+    )
+    .join(" ")
+    .trim();
+}
+
+/** Check whether a cleaned candidate name looks like a real grocery item, not chatter or a fragment. */
+export function isValidProductName(raw: string): boolean {
+  const cleaned = cleanProductPhrase(raw);
+  if (!cleaned || cleaned.length < 2) return false;
+  if (!/\p{L}{2,}/u.test(cleaned)) return false;
+  if (Object.hasOwn(UNLISTED_SYNONYMS, cleaned)) return true;
+  const tokens = cleaned.split(/\s+/).filter(Boolean);
+  if (!tokens.length) return false;
+  const productTokens = tokens.filter(
+    (w) => !CHATTER_WORDS.has(w) && !BRAND_WORDS.has(w) && !FILLER_WORDS.has(w),
+  );
+  return productTokens.some((w) => /\p{L}{2,}/u.test(w));
+}
+
+/** Detect malformed parser fragments such as "Of Basmati Rice Total 10 Kg" or "Total 10 Kg". */
+export function isParserFragment(text: string): boolean {
+  const trimmed = text.trim().toLowerCase();
+  if (!trimmed || !/\p{L}{2,}/u.test(trimmed)) return true;
+  if (/^(?:of|the|and|total|that|which|meaning|equals)\b/i.test(trimmed)) return true;
+  if (
+    /\b(?:\d+(?:\.\d+)?|kg|kgs|kilo|kilos|gm|gms|gram|grams|litre|litres|liter|liters|ml|pack|packs|packet|packets|bag|bags|pcs|total)\b/i.test(
+      trimmed,
+    )
+  ) {
+    return true;
+  }
+  return !isValidProductName(trimmed);
+}
+
+/** Parse a single requested line into canonical item name, quantity, and unit. */
 function parseLine(source: string) {
   const words = source
     .toLowerCase()
@@ -210,24 +447,48 @@ function parseLine(source: string) {
       String(d.charCodeAt(0) - (d.charCodeAt(0) >= 3174 ? 3174 : 2406)),
     )
     .replace(/(\d)(?=[^\d\s.,])/gu, "$1 ")
-    .replace(/[.!?]+$/, "")
+    .replace(/[()[\]{}.,!?]+/g, " ")
     .split(/\s+/)
     .filter((w) => w && !FILLER_WORDS.has(w));
   let amount = 0;
   let unit = "unspecified";
   const nameTokens = words.filter((w) => {
     if (/^\d+(\.\d+)?$/.test(w) || Object.hasOwn(NUMBERS, w)) {
-      if (amount) return true;
+      if (amount) return false;
       amount = NUMBERS[w] ?? Number(w);
       return false;
     }
-    if (Object.hasOwn(MEASURES, w) && unit === "unspecified") {
-      unit = MEASURES[w];
+    if (Object.hasOwn(MEASURES, w)) {
+      if (unit === "unspecified") unit = MEASURES[w];
       return false;
     }
     return true;
   });
   return { name: nameTokens.join(" ").trim(), amount, unit };
+}
+
+/** Check if a clause only restates the quantity of the previous item (e.g., "total 10 kg", "(10 kg)"). */
+function isRestatementText(rawClause: string, parsedName: string, prevName: string): boolean {
+  const trimmed = rawClause.trim();
+  if (!parsedName) return true;
+  if (/^\([^)]+\)$/.test(trimmed)) return true;
+  if (/^(?:total|that\s+is|which\s+is|i\.?\s*e\.?|meaning|equals?|altogether|in\s+all)\b/i.test(trimmed)) {
+    if (!parsedName || parsedName === prevName) return true;
+    if (prevName && (prevName.includes(parsedName) || parsedName.includes(prevName))) return true;
+  }
+  const tokens = trimmed
+    .toLowerCase()
+    .replace(/[()[\]{}.,!?]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  return tokens.every(
+    (w) =>
+      RESTATEMENT_WORDS.has(w) ||
+      FILLER_WORDS.has(w) ||
+      /^\d+(\.\d+)?$/.test(w) ||
+      Object.hasOwn(NUMBERS, w) ||
+      Object.hasOwn(MEASURES, w),
+  );
 }
 
 /** Convert requested amount/unit into normalized grouping unit (kg, L, or pc). */
@@ -268,21 +529,18 @@ function normalizeQuantityAndUnit(amount: number, unit: string) {
 
 /** Normalize an unlisted item phrase (supporting Hindi/Hinglish synonyms). */
 function normalizeUnlistedItem(rawName: string) {
-  const cleaned = rawName.trim().toLowerCase();
+  const cleaned = cleanProductPhrase(rawName);
   if (Object.hasOwn(UNLISTED_SYNONYMS, cleaned)) {
     return UNLISTED_SYNONYMS[cleaned];
   }
-  for (const token of cleaned.split(/\s+/)) {
-    if (Object.hasOwn(UNLISTED_SYNONYMS, token) && cleaned.split(/\s+/).length === 1) {
+  const tokens = cleaned.split(/\s+/).filter(Boolean);
+  for (const token of tokens) {
+    if (Object.hasOwn(UNLISTED_SYNONYMS, token) && tokens.length === 1) {
       return UNLISTED_SYNONYMS[token];
     }
   }
-  const label = cleaned
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w[0].toUpperCase() + w.slice(1))
-    .join(" ");
-  return { normalized: cleaned || "item", label: label || "Item" };
+  const label = tokens.map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+  return { normalized: cleaned || "", label: label || "" };
 }
 
 /** Pick an active in-stock substitute from the same category when out/low of stock. */
@@ -506,13 +764,97 @@ export async function extract(
     };
   }
 
+  function postProcess(rawItems: Match[]): Match[] {
+    const valid = rawItems.filter((m) => {
+      if (m.product >= 0) return true;
+      const candidate = m.itemName || cleanProductPhrase(m.source);
+      return Boolean(candidate && !isParserFragment(candidate) && isValidProductName(candidate));
+    });
+    const merged: Match[] = [];
+    const hasRestatementHint = (s: string) =>
+      /^(?:\([^)]+\)|(?:total|that\s+is|which\s+is|i\.?\s*e\.?|meaning|equals?)\b)/i.test(s.trim()) ||
+      /\b(?:total|that\s+is|i\.?\s*e\.?)\s+\d/i.test(s);
+    for (const m of valid) {
+      const idx = merged.findIndex((prev) => {
+        if (prev.product >= 0 && prev.product === m.product) {
+          const sameQty = prev.packs > 0 && prev.packs === m.packs;
+          const packToWeight =
+            (/\bpack/i.test(prev.source) && !/\bpack/i.test(m.source)) ||
+            (!/\bpack/i.test(prev.source) && /\bpack/i.test(m.source));
+          return (
+            sameQty ||
+            packToWeight ||
+            hasRestatementHint(m.source) ||
+            prev.issue === "missing" ||
+            m.issue === "missing"
+          );
+        }
+        if (prev.product < 0 && m.product < 0) {
+          const pn = prev.normalizedName || "";
+          const mn = m.normalizedName || "";
+          return Boolean(pn && mn && (pn === mn || pn.includes(mn) || mn.includes(pn)));
+        }
+        if (prev.product >= 0 && m.product < 0) {
+          const mn = m.normalizedName || "";
+          const g = goods[prev.product];
+          return Boolean(
+            mn &&
+              g &&
+              (g.name.toLowerCase().includes(mn) ||
+                mn.includes(g.name.toLowerCase()) ||
+                hasRestatementHint(m.source)),
+          );
+        }
+        return false;
+      });
+      if (idx < 0) {
+        merged.push(m);
+        continue;
+      }
+      const prev = merged[idx];
+      if (prev.product >= 0 && m.product < 0) {
+        merged[idx] = { ...prev, source: `${prev.source}, ${m.source}` };
+      } else if (prev.product >= 0) {
+        const useNew = (prev.issue && !m.issue) || (/\bpack/i.test(prev.source) && !/\bpack/i.test(m.source) && m.packs > 0);
+        const picked = useNew ? m : prev;
+        merged[idx] = { ...picked, source: `${prev.source}, ${m.source}` };
+      } else {
+        const preferShorter =
+          (m.normalizedName?.length || 999) < (prev.normalizedName?.length || 999) ? m : prev;
+        merged[idx] = { ...preferShorter, source: `${prev.source}, ${m.source}` };
+      }
+    }
+    return merged;
+  }
+
   function local(raw: string) {
-    const parts = raw
+    // Expand inline parenthetical quantity restatements like "(total 10 kg)" cleanly.
+    const expanded = raw.replace(/\(\s*([^()]+)\s*\)/g, ", ($1) ");
+    const rawParts = expanded
       .split(/[,;+\n।]|\s+(?:and|aur|और|మరియు|&)\s+/iu)
       .map((p) => p.trim())
       .filter(Boolean);
-    return parts.map((source): Match => {
-      const { name, amount, unit } = parseLine(source);
+    const clauses: { source: string; name: string; amount: number; unit: string }[] = [];
+    for (const part of rawParts) {
+      const parsed = parseLine(part);
+      const prev = clauses.at(-1);
+      if (
+        prev &&
+        parsed.amount > 0 &&
+        parsed.unit !== "unspecified" &&
+        isRestatementText(part, parsed.name, prev.name)
+      ) {
+        prev.source = `${prev.source} ${part}`.trim();
+        if (prev.unit === "pack" && parsed.unit !== "pack") {
+          prev.amount = parsed.amount;
+          prev.unit = parsed.unit;
+        }
+        continue;
+      }
+      clauses.push({ source: part, ...parsed });
+    }
+    const items = clauses.flatMap(({ source, name, amount, unit }): Match[] => {
+      if (!name) return [];
       const found = matchCataloguePhrase(name);
       const broadGroup =
         name === "dal" || name === "daal" || name === "दाल" || name === "pappu" || name === "పప్పు"
@@ -540,8 +882,10 @@ export async function extract(
           : broad || found.ambiguous
             ? "ambiguous"
             : "match";
-      return convert(source, found.product, amount, unit, state, candidates);
+      if (state === "unknown" && !isValidProductName(name)) return [];
+      return [convert(source, found.product, amount, unit, state, candidates)];
     });
+    return postProcess(items);
   }
 
   if (key) {
@@ -577,36 +921,38 @@ export async function extract(
       if (!Array.isArray(items) || items.length > 40) throw Error();
       return {
         mode: "groq",
-        items: items.map(({ source, product, amount, unit, status: state }) => {
-          if (
-            typeof source !== "string" ||
-            !source.trim() ||
-            !text.includes(source) ||
-            !Number.isInteger(product) ||
-            product < -1 ||
-            product >= goods.length ||
-            !Number.isFinite(amount) ||
-            amount < 0 ||
-            !units.includes(unit) ||
-            !status.includes(state)
-          )
-            throw Error();
-          if (product < 0 && state !== "ambiguous") {
-            const parsed = parseLine(source);
-            const fuzzy = matchCataloguePhrase(parsed.name);
-            if (fuzzy.product >= 0) {
-              return convert(
-                source,
-                fuzzy.product,
-                amount,
-                unit,
-                fuzzy.ambiguous ? "ambiguous" : "match",
-                fuzzy.candidates,
-              );
+        items: postProcess(
+          items.map(({ source, product, amount, unit, status: state }) => {
+            if (
+              typeof source !== "string" ||
+              !source.trim() ||
+              !text.includes(source) ||
+              !Number.isInteger(product) ||
+              product < -1 ||
+              product >= goods.length ||
+              !Number.isFinite(amount) ||
+              amount < 0 ||
+              !units.includes(unit) ||
+              !status.includes(state)
+            )
+              throw Error();
+            if (product < 0 && state !== "ambiguous") {
+              const parsed = parseLine(source);
+              const fuzzy = matchCataloguePhrase(parsed.name);
+              if (fuzzy.product >= 0) {
+                return convert(
+                  source,
+                  fuzzy.product,
+                  amount || parsed.amount,
+                  unit !== "unspecified" ? unit : parsed.unit,
+                  fuzzy.ambiguous ? "ambiguous" : "match",
+                  fuzzy.candidates,
+                );
+              }
             }
-          }
-          return convert(source, product, amount, unit, state);
-        }),
+            return convert(source, product, amount, unit, state);
+          }),
+        ),
       };
     } catch {
       /* A failed or invalid provider response must never become a confirmed order. */

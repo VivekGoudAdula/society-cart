@@ -1,4 +1,5 @@
 import { moveStock } from "./store";
+import { isParserFragment } from "./grocery";
 import type { Shop } from "../frontend/src/catalog";
 import { compile, type BuyingRound, type Order } from "../frontend/src/buying";
 import { empty } from "../frontend/src/round";
@@ -36,6 +37,8 @@ function close(s: State) {
   r.rates = rates;
   if (r.requests?.length) {
     const now = Date.now();
+    // Drop parser-rejected fragments so only real store requests expire at cut-off.
+    r.requests = r.requests.filter((req) => !isParserFragment(req.itemName));
     for (const req of r.requests) {
       if (req.status === "unlisted") {
         req.status = "declined";

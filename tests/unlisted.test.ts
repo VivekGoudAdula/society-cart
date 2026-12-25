@@ -414,3 +414,40 @@ test("starting a new round archives messages to history and starts with fresh ch
   assert.equal(fresh.history[0].messages.length, 1);
   assert.equal(fresh.history[0].messages[0].text, "2 kg atta");
 });
+
+test("parser fragments never enter requests or get marked Store did not confirm in time", async (t) => {
+  const server = createServer(rooms(":memory:"));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const addr = server.address();
+  assert.ok(addr && typeof addr === "object");
+  const post = async (data: object) =>
+    (
+      await fetch("http://127.0.0.1:" + addr.port, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      })
+    ).json();
+  const created = await post({ action: "create", name: "Coord", flat: "COORD", society: "Grove", store: "Kirana" });
+  const res = await post({ action: "join", code: created.code, name: "Rani", flat: "A-101" });
+  await post({
+    action: "addUnlisted",
+    code: created.code,
+    token: res.token,
+    roundId: 1,
+    items: [
+      {
+        originalText: "2 packs of basmati rice, total 10 kg",
+        itemName: "Of Basmati Rice Total 10 Kg",
+        normalizedName: "of basmati rice total 10 kg",
+        quantity: 10,
+        unit: "kg",
+        requestedQuantity: 10,
+        requestedUnit: "kg",
+      },
+    ],
+  });
+  const closed = await post({ action: "closeRound", code: created.code, token: created.token, roundId: 1 });
+  assert.equal(closed.round.requests?.length || 0, 0);
+});

@@ -12,7 +12,7 @@ import { first, manage, refresh } from "./rounds";
 import { tierProgress, type BuyingRound, type UnlistedRequest } from "../frontend/src/buying";
 import { randomUUID, randomBytes } from "node:crypto";
 import { sample, sum } from "../frontend/src/round";
-import { extract } from "./grocery";
+import { cleanProductPhrase, extract, isParserFragment, isValidProductName } from "./grocery";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
@@ -418,16 +418,22 @@ export function roomApi(
       check(Array.isArray(body.items) && body.items.length > 0 && body.items.length <= 20, "Add at least one item.");
       room.round.requests ??= [];
       for (const raw of body.items) {
-        const itemName = clean(raw.itemName, 50);
-        const normalizedName = clean(raw.normalizedName, 50).toLowerCase();
+        const rawItemName = clean(raw.itemName, 50);
+        if (!rawItemName || isParserFragment(rawItemName)) continue;
+        const cleaned = cleanProductPhrase(rawItemName);
+        const itemName = cleaned
+          ? cleaned.split(/\s+/).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ")
+          : "";
+        const normalizedName = (cleanProductPhrase(clean(raw.normalizedName, 50)) || cleaned).toLowerCase();
         const originalText = clean(raw.originalText, 120);
         const unit = ["kg", "L", "pc"].includes(raw.unit) ? raw.unit : "pc";
         const quantity = Number(raw.quantity);
         const requestedQuantity = Number(raw.requestedQuantity);
         const requestedUnit = clean(raw.requestedUnit, 16) || unit;
+        if (!itemName || isParserFragment(itemName) || !isValidProductName(itemName)) continue;
+        if (goods.some((g) => g.active && g.name.toLowerCase() === normalizedName)) continue;
         check(
-          itemName &&
-            normalizedName &&
+          normalizedName &&
             originalText &&
             Number.isFinite(quantity) &&
             quantity > 0 &&

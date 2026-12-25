@@ -21,7 +21,7 @@
 }
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 78px;
+  scroll-padding-top: clamp(92px, 7vw, 114px);
 }
 body,
 h1,

@@ -10,6 +10,10 @@ import { Chat, Receipt } from './Neighbourhood'
 type Props = { room: Room; cart: number[]; send: (body: RequestData) => Promise<boolean> }
 export default function Resident({ room, send }: Props) {
   const [page, setPage] = useState<'home' | 'chat' | 'orders' | 'bills' | 'history'>('home')
+  const openPage = (next: 'home' | 'chat' | 'orders' | 'bills' | 'history') => {
+    setPage(next)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
   const [busy, setBusy] = useState(false)
   const [unlockedMsg, setUnlockedMsg] = useState('')
   const goods = room.round.catalog ?? room.shop.products
@@ -51,17 +55,17 @@ export default function Resident({ room, send }: Props) {
   return (
     <section className="simple-workspace resident-workspace">
       <nav className="simple-nav" aria-label="Resident pages">
-        <button aria-pressed={page === 'home'} onClick={() => setPage('home')}><CalendarClock size={17} /> Dashboard</button>
-        <button aria-pressed={page === 'chat'} onClick={() => setPage('chat')}><MessageCircle size={17} /> Chat</button>
-        <button aria-pressed={page === 'orders'} onClick={() => setPage('orders')}>
+        <button aria-pressed={page === 'home'} onClick={() => openPage('home')}><CalendarClock size={17} /> Dashboard</button>
+        <button aria-pressed={page === 'chat'} onClick={() => openPage('chat')}><MessageCircle size={17} /> Chat</button>
+        <button aria-pressed={page === 'orders'} onClick={() => openPage('orders')}>
           <ShoppingBasket size={17} /> Orders
           {!!unreadUpdates.length && <span className="nav-badge">{unreadUpdates.length}</span>}
         </button>
-        <button aria-pressed={page === 'bills'} onClick={() => setPage('bills')}>
+        <button aria-pressed={page === 'bills'} onClick={() => openPage('bills')}>
           <ReceiptText size={17} /> Bills
           {!!waiting.length && <span className="nav-badge subtle">{waiting.length}</span>}
         </button>
-        <button aria-pressed={page === 'history'} onClick={() => setPage('history')}>
+        <button aria-pressed={page === 'history'} onClick={() => openPage('history')}>
           <History size={17} /> History
           {!!past.length && <span className="nav-badge subtle">{past.length}</span>}
         </button>
@@ -97,17 +101,17 @@ export default function Resident({ room, send }: Props) {
               <h2>{current.status === 'Open' ? 'Ordering is open' : 'Ordering is ' + current.status.toLowerCase()}</h2>
               <p><CalendarClock size={17} /> {current.status === 'Open' ? 'Cut-off ' + when(current.deadline) : 'Prices are locked'}</p>
               <p className="hero-savings">You saved {money(mySavings)} this round · Society saved {money(societySavings)}</p>
-              <button className="btn" onClick={() => setPage('orders')}>View my order</button>
+              <button className="btn" onClick={() => openPage('orders')}>View my order</button>
             </section>
             <section className="panel simple-stat">
               <small>My last order</small>
               <h3>{sum(mine.packs) + confirmedOneTime.length ? `${sum(mine.packs) + confirmedOneTime.length} items` : waiting.length ? `${waiting.length} waiting` : 'No order yet'}</h3>
-              <button onClick={() => setPage('orders')}>See items</button>
+              <button onClick={() => openPage('orders')}>See items</button>
             </section>
-            <section className="panel simple-stat"><small>You saved / Society saved</small><h3>{money(mySavings)} / {money(societySavings)}</h3><button onClick={() => setPage('bills')}>See bill</button></section>
+            <section className="panel simple-stat"><small>You saved / Society saved</small><h3>{money(mySavings)} / {money(societySavings)}</h3><button onClick={() => openPage('bills')}>See bill</button></section>
           </div>
         )}
-        {page === 'chat' && <Chat room={room} send={send} add={() => setPage('orders')} />}
+        {page === 'chat' && <Chat room={room} send={send} add={() => openPage('orders')} />}
         {page === 'orders' && (
           <section className="panel simple-list">
             <div><small>Orders</small><h2>This round</h2></div>

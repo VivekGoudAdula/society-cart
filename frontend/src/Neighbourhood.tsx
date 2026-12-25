@@ -132,7 +132,9 @@ export function Chat({ room, send, add }: Props) {
           (!m.issue || (m.issue === 'size' && Boolean(m.quantity && m.quantity > 0 && room.shop.products[m.product]?.pack === 1))) &&
           m.stockState !== 'low_or_out_of_stock',
       )
-      const unlistedItems = data.items.filter((m) => m.product < 0 && m.issue === 'unknown')
+      const unlistedItems = data.items.filter(
+        (m) => m.product < 0 && m.issue === 'unknown' && Boolean(m.itemName && m.itemName.trim().length >= 2),
+      )
       const needsAttention = data.items.filter(
         (m) =>
           ((m.issue && !(m.product < 0 && m.issue === 'unknown')) &&
