@@ -9,7 +9,7 @@ import type { Database } from "./database";
 import { MongoServerError } from "mongodb";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {first} from "./rounds";
-import {initialShop} from "../frontend/src/catalog";
+import {fullKiranaShop, initialShop} from "../frontend/src/catalog";
 
 const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -177,9 +177,14 @@ export function accounts(db: Database, secure: boolean) {
           });
         }
         try{
-          const member={name,flat,token:randomUUID(),packs:initialShop().products.map(()=>0),account:id,coordinator:role==='coordinator',merchant:role==='merchant',approved:role!=='resident'};
-          if(room){room.members.push(member);room.version++}
-          else room={name:role==='merchant'?store:society,store,shop:initialShop(),round:first(),history:[],version:1,packed:false,members:[member],messages:[],...(role==='merchant'?{storeOwner:id}:{})};
+          const starter = role === 'resident' ? initialShop() : fullKiranaShop();
+          const member={name,flat,token:randomUUID(),packs:starter.products.map(()=>0),account:id,coordinator:role==='coordinator',merchant:role==='merchant',approved:role!=='resident'};
+          if(room){
+            member.packs = room.shop.products.map(()=>0);
+            room.members.push(member);
+            room.version++;
+          }
+          else room={name:role==='merchant'?store:society,store,shop:starter,round:first(),history:[],version:1,packed:false,members:[member],messages:[],...(role==='merchant'?{storeOwner:id}:{})};
           if(!await db.store.save(code,room,role!=='resident'))throw Error('Society changed');
         }catch{await db.users.deleteOne({_id:id});return send(409,{error:'Could not join this society. Please try again.'})}
         return rotate(id);

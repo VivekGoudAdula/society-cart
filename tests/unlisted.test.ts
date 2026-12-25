@@ -273,3 +273,15 @@ test("fuzzy matching, brand-less matching, and low-stock substitutes work withou
   assert.equal(lowStock.items[0].stockState, "low_or_out_of_stock");
   assert.equal(lowStock.items[0].substitute, 1);
 });
+
+test("full kirana catalogue seeds 38 items and broad dal returns all dal candidates", async () => {
+  const { fullKiranaShop } = await import("../frontend/src/catalog");
+  const full = fullKiranaShop();
+  assert.equal(full.products.length, 38);
+  const dal = await extract("1 kg dal", "", fetch, full.products);
+  assert.equal(dal.items[0].issue, "choose");
+  assert.ok((dal.items[0].candidates?.length || 0) >= 4);
+  const onions = await extract("2 kg pyaaz", "", fetch, full.products);
+  assert.equal(onions.items[0].packs, 2);
+  assert.equal(onions.items[0].issue, "");
+});

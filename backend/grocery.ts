@@ -491,17 +491,33 @@ export async function extract(
     return parts.map((source): Match => {
       const { name, amount, unit } = parseLine(source);
       const found = matchCataloguePhrase(name);
+      const broadGroup =
+        name === "dal" || name === "daal" || name === "दाल"
+          ? goods
+              .map((g, idx) => (g.active && /dal/i.test(g.name) ? idx : -1))
+              .filter((idx) => idx >= 0)
+          : name === "rice" || name === "chawal" || name === "चावल"
+            ? goods
+                .map((g, idx) => (g.active && /rice/i.test(g.name) ? idx : -1))
+                .filter((idx) => idx >= 0)
+            : name === "oil" || name === "tel" || name === "तेल"
+              ? goods
+                  .map((g, idx) => (g.active && /oil/i.test(g.name) ? idx : -1))
+                  .filter((idx) => idx >= 0)
+              : undefined;
       const broad =
         ([0, 2, 5].includes(found.product) &&
-          !/(basmati|बासमती|బాస్మతి|sunflower|toor|अरहर|కందిపప్పు)/i.test(name)) ||
+          !/(basmati|sona|बासमती|బాస్మతి|sunflower|mustard|groundnut|toor|moong|chana|masoor|urad|arhar|अरहर|तूर|కందిపప్పు)/i.test(name)) ||
         name === "flour";
+      const candidates =
+        found.candidates ?? (broad && broadGroup && broadGroup.length > 1 ? broadGroup : undefined);
       const state =
         found.product < 0
           ? "unknown"
           : broad || found.ambiguous
             ? "ambiguous"
             : "match";
-      return convert(source, found.product, amount, unit, state, found.candidates);
+      return convert(source, found.product, amount, unit, state, candidates);
     });
   }
 

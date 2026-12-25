@@ -1,5 +1,5 @@
 import { migrate, merchant } from "./store";
-import { initialShop, type Shop } from "../frontend/src/catalog";
+import { EXTRA_KIRANA_ITEMS, initialShop, type Shop } from "../frontend/src/catalog";
 import { first, manage, refresh } from "./rounds";
 import type { BuyingRound, UnlistedRequest } from "../frontend/src/buying";
 import { randomUUID, randomBytes } from "node:crypto";
@@ -282,6 +282,7 @@ export function roomApi(
         "stock",
         "profile",
         "product",
+        "seedCatalogue",
         "checkBag",
         "pack",
         "closeRound",
@@ -546,6 +547,30 @@ export function roomApi(
           }
         }
       }
+    } else if (action === "seedCatalogue") {
+      check(body.revision === room.shop.revision, "The store changed. Refresh and retry.");
+      const existing = new Set(room.shop.products.map((p) => p.name.toLowerCase()));
+      let addedCount = 0;
+      for (const item of EXTRA_KIRANA_ITEMS) {
+        if (existing.has(item.name.toLowerCase()) || room.shop.products.length >= 250) continue;
+        room.shop.products.push({ ...item, steps: [...item.steps] });
+        room.members.forEach((m) => m.packs.push(0));
+        existing.add(item.name.toLowerCase());
+        addedCount++;
+      }
+      if (addedCount > 0) {
+        room.shop.revision++;
+        for (const entry of linkedRooms) {
+          if (entry.code !== code) {
+            entry.room.shop = structuredClone(room.shop);
+            entry.room.members.forEach((m) => {
+              while (m.packs.length < room.shop.products.length) m.packs.push(0);
+            });
+            entry.room.version++;
+            await persist(entry.code, entry.room);
+          }
+        }
+      }
     } else if (["profile", "product", "stock", "checkBag"].includes(action)) {
       const extra = {name:"",flat:"",token:"",packs:otherReserved};
       if(master && ["profile","product","stock"].includes(action))room.members.push(extra);
@@ -593,8 +618,8 @@ export function roomApi(
     if (action !== "read") {
       room.version++;
       await persist(code, room, action === "create");
-      if(master && master!==room && ["linkStore","order","product","stock","profile","pack","newRound","removeMember","resolveUnlisted"].includes(action)){
-        if(["product","stock","profile","pack","resolveUnlisted"].includes(action)){
+      if(master && master!==room && ["linkStore","order","product","seedCatalogue","stock","profile","pack","newRound","removeMember","resolveUnlisted"].includes(action)){
+        if(["product","seedCatalogue","stock","profile","pack","resolveUnlisted"].includes(action)){
           master.shop=structuredClone(room.shop);
           master.store=room.store;
           master.members.forEach((m) => {
@@ -682,7 +707,7 @@ export function roomApi(
         check(payload.length < 5000, "Request too large.");
       }
       const body=JSON.parse(payload);
-      const atomic=["linkStore","order","addUnlisted","resolveUnlisted","product","stock","profile","pack","newRound","removeMember"].includes(body.action);
+      const atomic=["linkStore","order","addUnlisted","resolveUnlisted","seedCatalogue","product","stock","profile","pack","newRound","removeMember"].includes(body.action);
       const data = atomic && db.transaction
         ? await db.transaction(()=>handle(body,account,accountRole))
         : await handle(body, account, accountRole);
