@@ -465,6 +465,24 @@ export async function extract(
       compatible && Number.isInteger(n) && n > 0 && n <= 999 ? n : 0;
     const avail = availableStock ? (availableStock[product] ?? g.stock) : g.stock;
     const lowStock = Boolean(availableStock && packs > 0 && (avail <= 0 || packs > avail));
+    const finalCandidates =
+      candidates ??
+      (state === "ambiguous"
+        ? (() => {
+            const keyWord = /dal/i.test(g.name)
+              ? /dal/i
+              : /rice/i.test(g.name)
+                ? /rice/i
+                : /oil/i.test(g.name)
+                  ? /oil/i
+                  : null;
+            if (!keyWord) return undefined;
+            const list = goods
+              .map((item, idx) => (item.active && keyWord.test(item.name) ? idx : -1))
+              .filter((idx) => idx >= 0);
+            return list.length > 1 ? list : undefined;
+          })()
+        : undefined);
     return {
       source,
       product,
@@ -477,7 +495,7 @@ export async function extract(
             : state === "ambiguous"
               ? "choose"
               : "",
-      candidates,
+      candidates: finalCandidates,
       stockState: lowStock ? "low_or_out_of_stock" : "matched",
       substitute: lowStock ? findSubstitute(product, goods, availableStock) : undefined,
     };
@@ -492,7 +510,7 @@ export async function extract(
       const { name, amount, unit } = parseLine(source);
       const found = matchCataloguePhrase(name);
       const broadGroup =
-        name === "dal" || name === "daal" || name === "दाल"
+        name === "dal" || name === "daal" || name === "दाल" || name === "pappu" || name === "పప్పు"
           ? goods
               .map((g, idx) => (g.active && /dal/i.test(g.name) ? idx : -1))
               .filter((idx) => idx >= 0)

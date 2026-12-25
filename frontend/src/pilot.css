@@ -314,17 +314,27 @@
   text-underline-offset: 3px;
 }
 .inline-assistant {
-  flex: 0 1 auto;
-  overflow-y: auto;
-  max-height: 290px;
+  flex: 0 0 auto;
+  overflow: visible;
+  max-height: none;
   margin: 12px 24px 0;
   border: 1px solid var(--line);
   border-radius: 18px;
+  background: #fbfdf9;
+}
+.conversation:has(.inline-assistant) {
+  height: auto;
+}
+.conversation:has(.inline-assistant) .log {
+  flex: 0 0 auto;
+  max-height: 280px;
+  min-height: 140px;
 }
 .inline-assistant .ai {
   border: 0;
   box-shadow: none;
   padding: 16px;
+  background: transparent;
 }
 
 @media (max-width: 760px) {

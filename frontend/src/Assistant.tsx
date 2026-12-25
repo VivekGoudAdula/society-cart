@@ -109,19 +109,21 @@ export default function Assistant({ room, initial, initialResult, limits, apply,
         if (!result) match()
       }}
     >
-      <div className="ai-head">
-        <span className="icon-box">
-          <Sparkles />
-        </span>
-        <div>
-          <h3>Grocery assistant</h3>
-          <small>
-            {room.rehearsal
-              ? 'Practice list · Local catalogue matching'
-              : 'Private list · Sent to Groq for matching'}
-          </small>
+      {!onDismiss && (
+        <div className="ai-head">
+          <span className="icon-box">
+            <Sparkles />
+          </span>
+          <div>
+            <h3>Grocery assistant</h3>
+            <small>
+              {room.rehearsal
+                ? 'Practice list · Local catalogue matching'
+                : 'Private list · Sent to Groq for matching'}
+            </small>
+          </div>
         </div>
-      </div>
+      )}
       {!result ? (
         <>
           <div className="composer">
@@ -170,7 +172,7 @@ export default function Assistant({ room, initial, initialResult, limits, apply,
         </>
       ) : (
         <>
-          <div className="quote">{text}</div>
+          {!onDismiss && <div className="quote">{text}</div>}
           <small>
             {result.mode === 'groq'
               ? 'Matched with Groq'
