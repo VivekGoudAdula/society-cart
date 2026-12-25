@@ -375,7 +375,10 @@
 .simple-hero h2 { margin: 8px 0 13px; font-size: clamp(25px, 3vw, 38px); }
 .simple-stat { padding: 24px; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; }
 .simple-stat h3 { margin: 8px 0 20px; font-size: 27px; }
-.simple-stat button, .section-head button, .section-head a { color: var(--green); font-weight: 700; }
+.simple-stat button:not(.btn), .section-head button:not(.btn), .section-head a:not(.btn) { color: var(--green); font-weight: 700; }
+.section-head .inline-actions { margin-top: 0; }
+.identity label { display: inline-flex; align-items: center; gap: 10px; font-weight: 650; }
+.identity select { padding: 9px 14px; border: 1px solid var(--line); border-radius: 12px; background: white; color: var(--ink); font-weight: 600; }
 .simple-list { width: 100%; padding: 28px; }
 .simple-list h2 { margin: 5px 0 22px; font-size: clamp(27px, 3vw, 38px); }
 .simple-list h3 { margin: 28px 0 10px; }
