@@ -485,6 +485,12 @@
 .receipt-totals .line { justify-content: space-between; padding: 11px 4px; border-bottom: 1px solid var(--line); }
 .receipt-totals .savings-line { color: var(--green); }
 .receipt-totals .grand-total { font-size: 18px; border-bottom: 0; padding-top: 14px; }
+.history-card { border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-top: 16px; background: #fbfdf9; }
+.history-card .section-head { margin-bottom: 8px; }
+.history-card .section-head small { display: block; margin-top: 4px; }
+.history-chat { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.history-chat summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--green); }
+.history-messages { margin-top: 10px; display: grid; gap: 6px; font-size: 13px; }
 @media (max-width: 640px) {
   .receipt { padding: 20px; }
   .receipt-row { grid-template-columns: 1fr auto auto; gap: 8px; padding: 11px 12px; }

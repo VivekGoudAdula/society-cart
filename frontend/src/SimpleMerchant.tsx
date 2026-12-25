@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { BarChart3, Boxes, Check, PackagePlus, Store } from 'lucide-react'
+import { BarChart3, Boxes, Check, History, PackagePlus, Store } from 'lucide-react'
 import type { Room, RequestData } from './community'
-import { compile, extraBill, type UnlistedRequest } from './buying'
+import { compile, extraBill, when, type UnlistedRequest } from './buying'
 import { money, sum } from './round'
 import { EXTRA_KIRANA_ITEMS, type Product } from './catalog'
 
@@ -46,7 +46,7 @@ function groupUnlisted(room: Room): GroupedUnlisted[] {
     .sort((a, b) => b.flatsCount - a.flatsCount || b.totalQuantity - a.totalQuantity)
 }
 export default function SimpleMerchant({ room, send, memberships, switchMembership }: Props) {
-  const [page, setPage] = useState<'catalogue' | 'stock' | 'rounds' | 'fulfilment'>('catalogue')
+  const [page, setPage] = useState<'catalogue' | 'stock' | 'rounds' | 'fulfilment' | 'history'>('catalogue')
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState(false)
   const [query, setQuery] = useState('')
@@ -67,6 +67,10 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
         {!!unlistedGroups.length && <span className="nav-badge">{unlistedGroups.length}</span>}
       </button>
       <button aria-pressed={page === 'fulfilment'} onClick={() => setPage('fulfilment')}><Check size={17} /> Fulfilment</button>
+      <button aria-pressed={page === 'history'} onClick={() => setPage('history')}>
+        <History size={17} /> History
+        {!!room.history.length && <span className="nav-badge subtle">{room.history.length}</span>}
+      </button>
     </nav>
     {page === 'catalogue' && <section className="panel simple-list"><div className="section-head"><div><small>Catalogue ({shop.products.length} items)</small><h2>Products and bulk prices</h2></div><div className="inline-actions">{missingStarterCount > 0 && <button className="btn secondary" disabled={busy} onClick={() => run({ action: 'seedCatalogue', revision: shop.revision })}>Load {missingStarterCount} kirana groceries</button>}<button className="btn" onClick={() => setAdding(true)}><PackagePlus size={17} /> Add item</button></div></div>
       <div className="simple-form"><label style={{ flex: 1 }}>Search inventory<input placeholder="Search by item or category (e.g. dal, oil, spices)…" value={query} onChange={(e) => setQuery(e.target.value)} /></label></div>
@@ -152,6 +156,38 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
       {flats.map((flat) => <div className="delivery-row" key={flat.flat}><strong>{flat.flat}</strong><span>{flat.packs.map((count,index) => count ? count + ' × ' + goods[index].name : '').filter(Boolean).join(', ')}</span><button disabled={busy || round.status === 'Open'} onClick={() => run({ action: 'checkBag', flat: flat.flat, ready: !round.prepared?.includes(flat.flat) })}>{round.prepared?.includes(flat.flat) ? 'Prepared' : 'Mark prepared'}</button></div>)}
       {round.status === 'Closed' && <button className="btn" disabled={busy} onClick={() => run({ action: 'pack', packed: true })}>Mark round delivered</button>}
       {round.status === 'Packed' && <p><Check size={17} /> Delivered to coordinator. Revenue {money(bill(counts) + extraBill(round.requests))}</p>}
+    </section>}
+    {page === 'history' && <section className="panel simple-list">
+      <div><small>Past rounds</small><h2>Archived orders &amp; revenue</h2></div>
+      {!room.history.length && <p>No past rounds yet. Completed rounds appear here once a coordinator starts a new round.</p>}
+      {room.history.map((past) => {
+        const pGoods = past.catalog ?? goods
+        const pCompiled = compile(past.orders ?? [], past.rates, pGoods)
+        const pRevenue = pCompiled.bill(pCompiled.counts) + extraBill(past.requests)
+        return (
+          <div className="history-card" key={past.id}>
+            <div className="section-head">
+              <div>
+                <strong>Round #{past.id} · {past.title}</strong>
+                <small>{pCompiled.flats.length} flats · {sum(pCompiled.counts)} packs · {past.closedAt ? when(past.closedAt) : past.status}</small>
+              </div>
+              <b>{money(pRevenue)}</b>
+            </div>
+            {pCompiled.products.map((idx) => (
+              <div className="line" key={idx}>
+                <span>{pGoods[idx]?.name}</span>
+                <span>{pCompiled.counts[idx]} packs · {money(pCompiled.counts[idx] * pCompiled.rates[idx])}</span>
+              </div>
+            ))}
+            {(past.requests ?? []).filter((r) => r.status === 'confirmed' && r.productIndex === undefined).map((r) => (
+              <div className="line" key={r.id}>
+                <span>{r.itemName} (Flat {r.flat}, one-time)</span>
+                <span>{r.quantity} {r.unit} · {money(Math.round(r.quantity * (r.unitPrice || 0)))}</span>
+              </div>
+            ))}
+          </div>
+        )
+      })}
     </section>}
   </section>
 }

@@ -1,20 +1,20 @@
-import { useEffect, useState } from 'react'
-import { Bell, CalendarClock, MessageCircle, Minus, Plus, ReceiptText, ShoppingBasket } from 'lucide-react'
+import { useState } from 'react'
+import { Bell, CalendarClock, History, MessageCircle, Minus, Plus, ReceiptText, ShoppingBasket } from 'lucide-react'
 import type { Room, RequestData } from './community'
-import { compile, when } from './buying'
+import { compile, extraBill, when } from './buying'
 import { money, sum } from './round'
 import { Art } from './Shared'
 import { Chat, Receipt } from './Neighbourhood'
 
 type Props = { room: Room; cart: number[]; send: (body: RequestData) => Promise<boolean> }
 export default function Resident({ room, send }: Props) {
-  const [page, setPage] = useState<'home' | 'chat' | 'orders' | 'bills'>('home')
+  const [page, setPage] = useState<'home' | 'chat' | 'orders' | 'bills' | 'history'>('home')
   const [busy, setBusy] = useState(false)
   const goods = room.round.catalog ?? room.shop.products
   const mine = room.members.find((member) => member.flat === room.flat)!
   const { bill, saved, rates } = compile(room.members, room.round.rates, goods)
   const current = room.round
-  const past = room.history.filter((round) => round.orders?.some((order) => order.flat === room.flat))
+  const past = room.history
   const editing = current.status === 'Open'
   const requests = (current.requests ?? []).filter((r) => r.flat === room.flat)
   const waiting = requests.filter((r) => r.status === 'unlisted')
@@ -24,9 +24,6 @@ export default function Resident({ room, send }: Props) {
   )
   const declined = requests.filter((r) => r.status === 'declined')
   const unreadUpdates = requests.filter((r) => r.status !== 'unlisted' && !r.seen)
-  useEffect(() => {
-    if (page === 'chat') document.querySelector('.resident-workspace .simple-nav')?.scrollIntoView({ block: 'start' })
-  }, [page])
   return (
     <section className="simple-workspace resident-workspace">
       <nav className="simple-nav" aria-label="Resident pages">
@@ -39,6 +36,10 @@ export default function Resident({ room, send }: Props) {
         <button aria-pressed={page === 'bills'} onClick={() => setPage('bills')}>
           <ReceiptText size={17} /> Bills
           {!!waiting.length && <span className="nav-badge subtle">{waiting.length}</span>}
+        </button>
+        <button aria-pressed={page === 'history'} onClick={() => setPage('history')}>
+          <History size={17} /> History
+          {!!past.length && <span className="nav-badge subtle">{past.length}</span>}
         </button>
       </nav>
       <div>
@@ -152,10 +153,74 @@ export default function Resident({ room, send }: Props) {
               </div>
             )}
             {editing && <button className="btn" onClick={() => setPage('chat')}>Add groceries in chat</button>}
-            {!!past.length && <><h3>Past rounds</h3>{past.map((round) => <div className="line" key={round.id}><span>{round.title}</span><span>{round.status}</span></div>)}</>}
           </section>
         )}
         {page === 'bills' && <Receipt room={room} shop={() => setPage('orders')} />}
+        {page === 'history' && (
+          <section className="panel simple-list">
+            <div><small>Past rounds</small><h2>Order &amp; chat history</h2></div>
+            {!past.length && <p>No past rounds yet. Completed rounds appear here once a new round starts.</p>}
+            {past.map((round) => {
+              const rGoods = round.catalog ?? goods
+              const order = round.orders?.find((o) => o.flat === room.flat)
+              const rReqs = (round.requests ?? []).filter((r) => r.flat === room.flat)
+              const { bill: rBill, saved: rSaved, rates: rRates } = compile(order ? [order] : [], round.rates, rGoods)
+              const rTotal = (order ? rBill(order.packs) : 0) + extraBill(rReqs, room.flat)
+              const rPaid = round.payments?.[room.flat] === 'Paid'
+              return (
+                <div className="history-card" key={round.id}>
+                  <div className="section-head">
+                    <div>
+                      <strong>Round #{round.id} · {round.title}</strong>
+                      <small>{round.store ?? room.store} · {round.pickup} · {round.closedAt ? when(round.closedAt) : round.status}</small>
+                    </div>
+                    <span className={'status-tag ' + (rPaid ? 'confirmed' : 'unlisted')}>{rPaid ? 'Paid' : round.status}</span>
+                  </div>
+                  {order ? (
+                    <div className="history-lines">
+                      {order.packs.map((qty, idx) => qty > 0 && (
+                        <div className="line" key={idx}>
+                          <span>{rGoods[idx]?.name} ({qty} × {money(rRates[idx])})</span>
+                          <b>{money(qty * rRates[idx])}</b>
+                        </div>
+                      ))}
+                    </div>
+                  ) : !rReqs.length && (
+                    <small>No items ordered in this round.</small>
+                  )}
+                  {rReqs.filter((r) => r.status === 'confirmed' && r.productIndex === undefined).map((r) => (
+                    <div className="line" key={r.id}>
+                      <span>{r.itemName} ({r.quantity} {r.unit})</span>
+                      <b>{money(Math.round(r.quantity * (r.unitPrice || 0)))}</b>
+                    </div>
+                  ))}
+                  {rReqs.filter((r) => r.status === 'declined').map((r) => (
+                    <div className="line" key={r.id}>
+                      <span>{r.itemName} <span className="status-tag declined">Declined</span></span>
+                      <small>{r.decisionNote || 'Not available'}</small>
+                    </div>
+                  ))}
+                  {rTotal > 0 && (
+                    <div className="line">
+                      <strong>Total{order && rSaved(order.packs) > 0 ? ` (saved ${money(rSaved(order.packs))})` : ''}</strong>
+                      <b>{money(rTotal)}</b>
+                    </div>
+                  )}
+                  {!!round.messages?.length && (
+                    <details className="history-chat">
+                      <summary>Past round chat ({round.messages.length})</summary>
+                      <div className="history-messages">
+                        {round.messages.map((m, mi) => (
+                          <p key={mi}><b>{m.flat === room.flat ? 'You' : m.name} · {m.flat}:</b> {m.text}</p>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+                </div>
+              )
+            })}
+          </section>
+        )}
       </div>
     </section>
   )

@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { Check, ClipboardList, Clock3, Download, Link, Users } from 'lucide-react'
+import { Check, ClipboardList, Clock3, Download, History, Link, Users } from 'lucide-react'
 import type { Room, RequestData } from './community'
 import { compile, extraBill, when } from './buying'
 import { money, sum } from './round'
 
 type Props = { room: Room; send: (body: RequestData) => Promise<boolean> }
 export default function SimpleCoordinator({ room, send }: Props) {
-  const [page, setPage] = useState<'home' | 'round' | 'members' | 'delivery'>('home')
+  const [page, setPage] = useState<'home' | 'round' | 'members' | 'delivery' | 'history'>('home')
   const [busy, setBusy] = useState(false)
+  const [savedNotice, setSavedNotice] = useState('')
   const round = room.round
   const goods = round.catalog ?? room.shop.products
   const { counts, flats, bill, products, rates } = compile(round.orders ?? room.members, round.rates, goods)
@@ -32,6 +33,10 @@ export default function SimpleCoordinator({ room, send }: Props) {
         {!!pendingApprovals && <span className="nav-badge" aria-hidden="true">{pendingApprovals}</span>}
       </button>
       <button aria-pressed={page === 'delivery'} onClick={() => setPage('delivery')}><Check size={17} /> Delivery</button>
+      <button aria-pressed={page === 'history'} onClick={() => setPage('history')}>
+        <History size={17} /> History
+        {!!room.history.length && <span className="nav-badge subtle">{room.history.length}</span>}
+      </button>
     </nav>
     {page === 'home' && <div className="simple-grid">
       <section className="panel simple-hero"><small>Current round</small><h2>{round.status === 'Open' ? 'Open until ' + when(round.deadline) : round.status}</h2><p>{room.orderingCount} flats have ordered{round.status === 'Closed' && hasActivePayment ? ' · Payment started (prices locked)' : round.status === 'Packed' && !allDelivered ? ' · Mark deliveries to finish and start a new round' : ''}</p><div className="inline-actions">
@@ -66,7 +71,7 @@ export default function SimpleCoordinator({ room, send }: Props) {
     </div>}
     {page === 'round' && <section className="panel simple-list">
       <div className="section-head"><div><small>Round view</small><h2>{round.title}</h2></div><a href={csv} download={'round-' + round.id + '.csv'}><Download size={16} /> Export</a></div>
-      {round.status === 'Open' && <form className="simple-form" onSubmit={(event) => { event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget)); run({ action: 'editRound', title: round.title, pickup: round.pickup, ...data, deadline: new Date(String(data.deadline)).getTime() }) }}><label>Round name<input required name="title" maxLength={64} defaultValue={round.title} /></label><label>Collection point<input required name="pickup" maxLength={80} defaultValue={round.pickup} /></label><label>Cut-off<input name="deadline" type="datetime-local" defaultValue={new Date(round.deadline - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} /></label><button className="btn" disabled={busy}>Save cut-off</button></form>}
+      {round.status === 'Open' && <form className="simple-form" onSubmit={async (event) => { event.preventDefault(); setSavedNotice(''); const data = Object.fromEntries(new FormData(event.currentTarget)); const deadline = new Date(String(data.deadline)).getTime(); if (await send({ action: 'editRound', title: round.title, pickup: round.pickup, ...data, deadline })) setSavedNotice('Saved · ' + when(deadline)) }}><label>Round name<input required name="title" maxLength={64} defaultValue={round.title} /></label><label>Collection point<input required name="pickup" maxLength={80} defaultValue={round.pickup} /></label><label>Cut-off<input name="deadline" type="datetime-local" defaultValue={new Date(round.deadline - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} /></label><button className="btn" disabled={busy}>Save cut-off</button>{savedNotice && <span className="added-pill" role="status"><Check size={15} /> {savedNotice}</span>}</form>}
       <h3>Master list by category</h3>
       {products.map((index) => <div className="line" key={goods[index].name}><span>{goods[index].category} · {goods[index].name}</span><b>{counts[index]} packs</b></div>)}
       {!!pendingRequests.length && (
@@ -111,6 +116,42 @@ export default function SimpleCoordinator({ room, send }: Props) {
           <button className="btn" disabled={busy} onClick={() => run({ action: 'newRound', title: 'Weekly essentials', pickup: round.pickup, deadline: Date.now() + 86400000 })}>Start new round</button>
         </div>
       )}
+    </section>}
+    {page === 'history' && <section className="panel simple-list">
+      <div><small>Past rounds</small><h2>Archived rounds</h2></div>
+      {!room.history.length && <p>No past rounds yet. Completed rounds appear here when a new round starts.</p>}
+      {room.history.map((past) => {
+        const pGoods = past.catalog ?? goods
+        const pCompiled = compile(past.orders ?? [], past.rates, pGoods)
+        const pTotal = pCompiled.bill(pCompiled.counts) + extraBill(past.requests)
+        return (
+          <div className="history-card" key={past.id}>
+            <div className="section-head">
+              <div>
+                <strong>Round #{past.id} · {past.title}</strong>
+                <small>{pCompiled.flats.length} flats · {sum(pCompiled.counts)} packs · {past.closedAt ? when(past.closedAt) : past.status}</small>
+              </div>
+              <b>{money(pTotal)}</b>
+            </div>
+            {pCompiled.products.map((idx) => (
+              <div className="line" key={idx}>
+                <span>{pGoods[idx]?.name}</span>
+                <span>{pCompiled.counts[idx]} packs · {money(pCompiled.counts[idx] * pCompiled.rates[idx])}</span>
+              </div>
+            ))}
+            {!!past.messages?.length && (
+              <details className="history-chat">
+                <summary>Past round chat ({past.messages.length})</summary>
+                <div className="history-messages">
+                  {past.messages.map((m, mi) => (
+                    <p key={mi}><b>{m.name} · {m.flat}:</b> {m.text}</p>
+                  ))}
+                </div>
+              </details>
+            )}
+          </div>
+        )
+      })}
     </section>}
   </section>
 }

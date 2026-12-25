@@ -34,6 +34,7 @@ export type BuyingRound = {
   rates?: number[]
   orders?: Order[]
   requests?: UnlistedRequest[]
+  messages?: { flat: string; name: string; text: string; time: number }[]
 }
 export function extraBill(requests: UnlistedRequest[] = [], flat?: string) {
   return sum(

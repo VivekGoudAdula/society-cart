@@ -383,3 +383,34 @@ test("linked store workspace resolves unlisted items with fresh db.linked copies
   assert.equal(data.round.requests[0].unitPrice, 52);
   assert.equal((storeData.get("SOC1") as typeof socRoom).round.requests[0].status, "confirmed");
 });
+
+test("starting a new round archives messages to history and starts with fresh chat", async (t) => {
+  const server = createServer(rooms(":memory:"));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const addr = server.address();
+  assert.ok(addr && typeof addr === "object");
+  const post = async (data: object) =>
+    (
+      await fetch("http://127.0.0.1:" + addr.port, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      })
+    ).json();
+  const created = await post({ action: "create", name: "Coord", flat: "COORD", society: "Grove", store: "Kirana" });
+  await post({ action: "chat", code: created.code, token: created.token, text: "2 kg atta" });
+  const fresh = await post({
+    action: "newRound",
+    code: created.code,
+    token: created.token,
+    roundId: 1,
+    title: "Round Two",
+    pickup: "Main gate",
+    deadline: Date.now() + 86400000,
+  });
+  assert.equal(fresh.round.id, 2);
+  assert.equal(fresh.messages.length, 0);
+  assert.equal(fresh.history[0].messages.length, 1);
+  assert.equal(fresh.history[0].messages[0].text, "2 kg atta");
+});

@@ -8,6 +8,7 @@ type State = {
   round: BuyingRound;
   history: BuyingRound[];
   members: Order[];
+  messages?: { flat: string; name: string; text: string; time: number }[];
   packed: boolean;
   next?: { title: string; pickup: string; deadline: number };
 };
@@ -93,9 +94,11 @@ export function manage(s: State, b: any) {
         "Finish collections before starting a new round.",
       );
       if (open) close(s);
+      r.messages = [...(s.messages || [])];
       s.history.unshift(r);
       s.round = { ...first(), ...config(), id: r.id + 1 };
       s.members.forEach((m) => (m.packs = s.shop.products.map(() => 0)));
+      s.messages = [];
       s.packed = false;
       delete s.next;
       break;
