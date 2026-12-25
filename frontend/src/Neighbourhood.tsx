@@ -5,6 +5,8 @@ import { Check, Copy, Send, Printer, ShoppingBasket, UsersRound } from 'lucide-r
 import { Art, Dialog } from './Shared'
 import type { Room, RequestData } from './community'
 import { money, parseMessage, sum } from './round'
+import Assistant from './Assistant'
+import './assistant.css'
 
 type Props = {
   room: Room
@@ -102,6 +104,10 @@ export function Chat({ room, send, add }: Props) {
         </div>
         <small>Everyone in this society can read your messages. Use Shop for private lists.</small>
       </form>
+      {room.round.status === 'Open' && <Assistant room={room} initial="" limits={room.shop.products.map((p,i)=>Math.max(0,p.stock-(room.otherReserved?.[i]||0)-(room.members.reduce((n,m)=>n+(m.packs[i]||0),0))))} apply={async(items)=>{
+        const mine=room.members.find(m=>m.flat===room.flat)
+        if(mine && await send({action:'order',packs:mine.packs.map((n,i)=>n+items[i]),revision:room.shop.revision}))setReply('Your grocery list was added to your order.')
+      }}/>}
     </section>
   )
 }

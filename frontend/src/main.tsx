@@ -10,7 +10,7 @@ import { roles } from './Shared'
 
 import { request, type Room, type RequestData } from './community'
 import Join from './Join'
-import { AccountGate, secured, type Profile } from './Account'
+import { AccountGate, SignOut, secured, type Profile, type Account } from './Account'
 import './community.css'
 import './pilot.css'
 const saved = () =>
@@ -19,7 +19,7 @@ const saved = () =>
     token: string
     label: string
   }[]
-function App({ profiles }: { profiles?: Profile[] }) {
+function App({ profiles, account }: { profiles?: Profile[]; account?: Account }) {
   const [memberships, update] = useState(profiles)
   const available = () => memberships ?? saved()
   const [hash, route] = useState(location.hash)
@@ -34,6 +34,23 @@ function App({ profiles }: { profiles?: Profile[] }) {
   const [offline, disconnect] = useState(false)
   const role = roles.find((r) => hash === '#app/' + r.id)
   const invite = hash.startsWith('#join/')
+  useEffect(()=>{
+    if(account?.role!=='merchant')return
+    let live=true
+    async function refreshMemberships(){
+      try{
+        const res=await fetch('/api/auth/session',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+        if(res.ok){const result=await res.json();if(live && result?.profiles)update(result.profiles)}
+      }catch{/* The current workspace remains available while reconnecting. */}
+    }
+    refreshMemberships()
+    const timer=window.setInterval(refreshMemberships,5000)
+    return ()=>{live=false;clearInterval(timer)}
+  },[account])
+  useEffect(()=>{
+    if(account && (role || invite || hash==='#auth') && hash!== '#app/'+account.role)
+      location.hash='app/'+account.role
+  },[account,hash])
   function enter(data: Room) {
     window.scrollTo({ top: 0, behavior: 'instant' })
     const profile = { token: data.token, code: data.code, label: data.name + ' · ' + data.flat }
@@ -57,7 +74,7 @@ function App({ profiles }: { profiles?: Profile[] }) {
       return
     }
     set((prev) =>
-      prev && (prev.token !== data.token || prev.version >= data.version) ? prev : data,
+      prev && (prev.token !== data.token || (prev.version >= data.version && (prev.sharedVersion ?? 0) >= (data.sharedVersion ?? 0))) ? prev : data,
     )
   }
   async function send(body: RequestData) {
@@ -136,7 +153,7 @@ function App({ profiles }: { profiles?: Profile[] }) {
       )
     const profile = room.members.find((member) => member.flat === room.flat)
     if (room.access && profile && profile.approved === false)
-      return <div className="waiting"><h2>Waiting for approval</h2><p>Your coordinator will approve your flat before you can join this buying round.</p><a href="#join/">Switch society</a></div>
+      return <div className="waiting"><h2>Waiting for approval</h2><p>Your coordinator will approve your flat before you can join this buying round.</p><SignOut /></div>
     const cart = room.members.find((m) => m.flat === room.flat)!.packs
     return (
       <>
@@ -148,10 +165,13 @@ function App({ profiles }: { profiles?: Profile[] }) {
         <Studio
           key={room.token + role.id + room.round.id + room.access?.join(',')}
           room={room}
-          role={room.access && !room.access.includes(role.id) ? room.access[0] : role.id}
+          role={account?.role || role.id}
+          accountName={account?.name}
           cart={cart}
           packed={room.packed}
           send={send}
+          memberships={account?.role==='merchant'?available():undefined}
+          switchMembership={(token)=>{if(token!==auth){set(undefined);fail('');disconnect(false);sessionStorage.setItem('society:current',token);select(token)}}}
         />
       </>
     )
@@ -165,8 +185,8 @@ function Root() {
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
-  if (secured && /^#(app|join)\//.test(hash))
-    return <AccountGate>{(a) => <App profiles={a.profiles} />}</AccountGate>
+  if (secured && (/^#(app|join)\//.test(hash) || hash==='#auth'))
+    return <AccountGate>{(a) => <App key={a.email} account={a} profiles={a.profiles} />}</AccountGate>
   return <App />
 }
 createRoot(document.getElementById('root')!).render(<Root />)

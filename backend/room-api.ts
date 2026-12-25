@@ -22,6 +22,9 @@ type Member = {
   approved?: boolean;
 };
 export type Room = {
+  storeOwner?: string;
+  storeCode?: string;
+  sharedInventory?: boolean;
   tickets?: Record<string, ReturnType<typeof ticket> & { created?: boolean }>;
   rehearsal?: boolean;
   shop: Shop;
@@ -56,6 +59,8 @@ export interface RoomStore {
   load(code: string): Promise<Room | undefined>;
   save(code: string, room: Room, create?: boolean): Promise<boolean>;
   seed?(room: Room): void;
+  linked?(code:string):Promise<{code:string;room:Room}[]>;
+  transaction?<T>(fn:()=>Promise<T>):Promise<T>;
 }
 export function roomApi(
   path: string,
@@ -129,9 +134,10 @@ export function roomApi(
   }));
   db.seed?.(demo);
   const limits = new Map<string, number[]>();
-  async function handle(body: any, account?: string) {
+  async function handle(body: any, account?: string, accountRole?:string) {
     let { action } = body;
     const practice = database && action === "rehearse";
+    if(practice) check(false, "Practice accounts are unavailable.");
     if (practice) {
       action = "create";
       body = {
@@ -145,6 +151,9 @@ export function roomApi(
     if (database) check(account, "Sign in first.");
     let code = clean(body.code, 12).toUpperCase();
     let room: Room;
+    let master:Room|undefined;
+    let masterCode='';
+    let otherReserved:number[]=[];
     if (action === "create") {
       code = randomBytes(database ? 6 : 4)
         .toString("hex")
@@ -190,6 +199,32 @@ export function roomApi(
           ),
           "Unavailable in a private demo.",
         );
+    }
+    if(database && db.linked && (room.storeCode || room.storeOwner)){
+      masterCode=room.storeCode || code;
+      master=room.storeCode ? await db.load(masterCode) : room;
+      check(master && !master.storeCode && master.storeOwner===room.storeOwner,"Linked store is unavailable.");
+      const linked=await db.linked(masterCode);
+      for(const entry of linked){
+        if(!entry.room.sharedInventory){
+          check(JSON.stringify(entry.room.shop)===JSON.stringify(master.shop),
+            "Store and society catalogues differ. Reconcile them before enabling shared inventory.");
+          if(db.transaction && ["linkStore","order","product","stock","profile","pack","newRound","removeMember"].includes(action)){
+            if(entry.code===code) room.sharedInventory=true;
+            else {
+              entry.room.sharedInventory=true;
+              entry.room.version++;
+              await persist(entry.code,entry.room);
+            }
+          }
+        }
+      }
+      otherReserved=master.shop.products.map((_,i)=>sum(linked.filter(entry=>entry.code!==code && !entry.room.packed).flatMap(entry=>entry.room.members.map(m=>m.packs[i]||0))));
+      if(room.storeCode){
+        room.shop=structuredClone(master.shop);
+        room.store=master.store;
+        room.members.forEach(m=>{m.packs=room.shop.products.map((_,i)=>m.packs[i]||0)});
+      }
     }
     const migrated = migrate(room);
     const goods = room.shop.products;
@@ -256,21 +291,21 @@ export function roomApi(
         "reopen",
         "collect",
         "finish",
-        "assignMerchant",
         "markPaid",
         "removeMember",
         "approveMember",
+        "linkStore",
       ];
-      const role = me.coordinator ? "coordinator" : me.merchant ? "merchant" : "resident";
+      const role = accountRole;
       const residentActions = ["order", "checkout", "verifyPayment", "extract"];
       check(
-        room.rehearsal || !residentActions.includes(action) || role === "resident",
+        !residentActions.includes(action) || role === "resident",
         "Access denied.",
       );
       check(
         shared.includes(action) ||
-          ((room.rehearsal ? me.merchant : role === "merchant") && store.includes(action)) ||
-          ((room.rehearsal ? me.coordinator : role === "coordinator") && admin.includes(action)),
+          (role === "merchant" && store.includes(action)) ||
+          (role === "coordinator" && admin.includes(action)),
         "Access denied.",
       );
       if (me.approved === false && !["join", "read"].includes(action))
@@ -311,7 +346,24 @@ export function roomApi(
       }
       return extract(text, key || "", fetch, goods);
     }
-    if (database && action === "markPaid") {
+    if (database && action === "linkStore") {
+      const storeCode = clean(body.storeCode,12).toUpperCase();
+      const source = await db.load(storeCode);
+      check(source && !source.storeCode && storeCode !== code && source.storeOwner && source.members.some(m => m.account === source.storeOwner && m.merchant), "Store code not found. Ask the store owner for their code.");
+      check(!room.storeOwner, "This society already has a linked store.");
+      check(!room.members.some(m => sum(m.packs)>0) && room.round.status === "Open", "Link the store before residents place orders.");
+      check(!room.members.some(m => m.flat === "STORE"), "The STORE identifier is already in use.");
+      room.storeOwner=source.storeOwner;
+      room.storeCode=storeCode;
+      room.sharedInventory=true;
+      room.store=source.store;
+      room.shop=structuredClone(source.shop);
+      room.members.forEach(m=>m.packs=room.shop.products.map(()=>0));
+      const owner=source.members.find(m=>m.account===source.storeOwner)!;
+      room.members.push({name:owner.name,flat:"STORE",token:randomUUID(),packs:room.shop.products.map(()=>0),account:source.storeOwner,merchant:true,approved:true});
+      master=source;
+      masterCode=storeCode;
+    } else if (database && action === "markPaid") {
       const flat = clean(body.flat, 14).toUpperCase()
       check(room.members.some((member) => member.flat === flat), "Choose a resident.")
       room.round.payments = { ...room.round.payments, [flat]: body.paid === false ? "Expired" : "Paid" }
@@ -332,8 +384,11 @@ export function roomApi(
       check(!room.members.some(m => m.flat === body.flat && m.coordinator), "Coordinator and store owner must be separate accounts.");
       for (const member of room.members)
         member.merchant = member.flat === body.flat;
-    } else if (["profile", "product", "stock", "checkBag"].includes(action))
-      merchant(room, body);
+    } else if (["profile", "product", "stock", "checkBag"].includes(action)) {
+      const extra = {name:"",flat:"",token:"",packs:otherReserved};
+      if(master && ["profile","product","stock"].includes(action))room.members.push(extra);
+      try { merchant(room, body); } finally { if(room.members.at(-1)===extra)room.members.pop(); }
+    }
     else if (action === "chat") {
       const text = clean(body.text, 600);
       check(text, "Enter a message of up to 600 characters.");
@@ -365,7 +420,7 @@ export function roomApi(
       const other = room.members.filter((m) => m !== me);
       goods.forEach((g, i) =>
         check(
-          packs[i] + sum(other.map((m) => m.packs[i])) <= g.stock,
+          packs[i] + sum(other.map((m) => m.packs[i])) + (otherReserved[i]||0) <= g.stock,
           "Stock changed. Reduce " + g.name + " and try again.",
         ),
       );
@@ -376,10 +431,17 @@ export function roomApi(
     if (action !== "read") {
       room.version++;
       await persist(code, room, action === "create");
+      if(master && master!==room && ["linkStore","order","product","stock","profile","pack","newRound","removeMember"].includes(action)){
+        if(["product","stock","profile","pack"].includes(action)){
+          master.shop=structuredClone(room.shop);
+          master.store=room.store;
+        }
+        master.version++;
+        await persist(masterCode,master);
+      }
     }
     const access = database
-      ? room.rehearsal ? ["resident", "coordinator", "merchant"] :
-        [me.coordinator ? "coordinator" : me.merchant ? "merchant" : "resident"]
+      ? [accountRole]
       : undefined;
     const members = room.members.map(({ name, flat, packs, merchant, approved }) => ({
       name,
@@ -388,7 +450,7 @@ export function roomApi(
       merchant,
       approved,
     }));
-    if (database && !me.coordinator && !me.merchant) {
+    if (database && accountRole === "resident") {
       const mine = me.flat;
       const totals = goods.map((_, i) =>
         sum(members.filter((m) => m.flat !== mine).map((m) => m.packs[i] || 0)),
@@ -413,6 +475,8 @@ export function roomApi(
     const { tickets: privateTickets, ...visible } = room;
     return {
       ...visible,
+      otherReserved,
+      sharedVersion:master?.version,
       access,
       memberCount: room.members.length,
       orderingCount: room.members.filter((m) => sum(m.packs)).length,
@@ -426,6 +490,7 @@ export function roomApi(
     req: IncomingMessage,
     res: ServerResponse,
     account?: string,
+    accountRole?: string,
   ) {
     res.setHeader("Content-Type", "application/json");
     res.setHeader("Cache-Control", "no-store");
@@ -441,7 +506,11 @@ export function roomApi(
         payload += part;
         check(payload.length < 5000, "Request too large.");
       }
-      const data = await handle(JSON.parse(payload), account);
+      const body=JSON.parse(payload);
+      const atomic=["linkStore","order","product","stock","profile","pack","newRound","removeMember"].includes(body.action);
+      const data = atomic && db.transaction
+        ? await db.transaction(()=>handle(body,account,accountRole))
+        : await handle(body, account, accountRole);
       res.end(JSON.stringify(data));
     } catch (e) {
       res.statusCode =

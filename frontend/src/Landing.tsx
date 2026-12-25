@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { aggregate, empty, goods, money, price, size, tiers } from './round'
-import { Amount, Art, Logo, Roles, roles } from './Shared'
+import { Amount, Art, Logo, roles } from './Shared'
 
 function Header({ open }: { open: () => void }) {
   const [menu, setMenu] = useState(false)
@@ -467,7 +467,6 @@ const faq = [
   ],
 ]
 export default function Landing({ cart }: { cart: number[] }) {
-  const [modal, show] = useState(false)
   const [index, pick] = useState(0)
   const round = aggregate(cart)
   useEffect(() => {
@@ -486,7 +485,7 @@ export default function Landing({ cart }: { cart: number[] }) {
   }, [])
   return (
     <>
-      <Header open={() => show(true)} />
+      <Header open={() => {location.hash='auth'}} />
       <main>
         <div className="hero">
           <div className="wrap hero-layout">
@@ -516,7 +515,7 @@ export default function Landing({ cart }: { cart: number[] }) {
                 groceries.
               </p>
               <div className="actions">
-                <button className="btn" onClick={() => show(true)}>
+              <button className="btn" onClick={() => {location.hash='auth'}}>
                   Get started <ArrowRight />
                 </button>
                 <a href="#how" className="btn secondary">
@@ -534,7 +533,7 @@ export default function Landing({ cart }: { cart: number[] }) {
           <div>
             <small className="kicker">FAQs</small>
             <h2>Good questions.</h2>
-            <button className="btn" onClick={() => show(true)}>
+          <button className="btn" onClick={() => {location.hash='auth'}}>
               {document.querySelector('meta[name="society-accounts"]')
                 ? 'Open Society Cart'
                 : 'Explore the demo'}{' '}
@@ -563,7 +562,6 @@ export default function Landing({ cart }: { cart: number[] }) {
           </a>
         </div>
       </footer>
-      {modal && <Roles close={() => show(false)} />}
     </>
   )
 }

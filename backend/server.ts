@@ -74,7 +74,8 @@ const server = createServer(async (req, res) => {
       if (url === "/api/room") {
         const { user } = await session(req);
         if (!user) return reject(401, "Please sign in again.");
-        return await room(req, res, String(user.id));
+        if(!user.role)return reject(403,'Account role is not configured.');
+        return await room(req, res, String(user.id),user.role);
       }
       if (url.startsWith("/api/auth/"))
         return await auth(req, res, url.slice(10));

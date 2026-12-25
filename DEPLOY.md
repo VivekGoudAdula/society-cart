@@ -1,5 +1,13 @@
 # Society Cart on Vercel and Render
 
+## Link a store to a society
+
+The store owner opens **Incoming rounds** and shares the displayed store code with the coordinator. The coordinator opens **Members**, enters that code and selects **Link store** before residents place orders. The store owner then opens **Incoming rounds** and selects the connected society. Society orders and fulfilment updates appear there.
+
+Linked societies use the merchant's shared catalogue and inventory. Orders reserve stock across societies, and packing deducts it once. Store edits and stock adjustments appear in every linked society. MongoDB must support multi-document transactions, as Atlas replica sets do. Keep the store code private.
+
+For links created before shared inventory, the application checks the old society copy against the store's catalogue. If they differ, it stops those operations and asks for reconciliation instead of silently discarding changes. Back up both records and reconcile the catalogue and stock before switching that link to shared inventory.
+
 Deploy the same repository root to both services. Keep `vercel.json`, `api/`, `backend/`, `frontend/` and `render.yaml` together. Commit both npm lockfiles. Exclude environment files, SQLite data and screenshots.
 
 ## 1. Reserve the frontend address

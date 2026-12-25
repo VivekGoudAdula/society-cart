@@ -1,7 +1,9 @@
 import { MongoClient, MongoServerError } from "mongodb";
 import type { Room, RoomStore } from "./room-api";
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { ClientSession } from "mongodb";
 
-type User = { _id: string; email: string; salt: string; hash: string };
+type User = { _id: string; email: string; salt: string; hash: string; name?:string; role?:'resident'|'coordinator'|'merchant'; address?:string };
 type Session = { _id: string; account: string; expires: Date };
 export async function connect(
   uri = process.env.MONGODB_URI,
@@ -24,6 +26,7 @@ export async function connect(
     const users = db.collection<User>("users");
     const sessions = db.collection<Session>("sessions");
     const societies = db.collection<{ _id: string; room: Room }>("societies");
+    const transactionContext = new AsyncLocalStorage<ClientSession>();
     await Promise.all([
       users.createIndex({ email: 1 }, { unique: true }),
       sessions.createIndex({ expires: 1 }, { expireAfterSeconds: 0 }),
@@ -31,12 +34,21 @@ export async function connect(
     ]);
     const store: RoomStore = {
       async load(code) {
-        return (await societies.findOne({ _id: code }))?.room;
+        return (await societies.findOne({ _id: code },{session:transactionContext.getStore()}))?.room;
+      },
+      async linked(code) {
+        return societies.find({"room.storeCode":code},{session:transactionContext.getStore()}).toArray().then(rows=>rows.map(row=>({code:row._id,room:row.room})));
+      },
+      async transaction<T>(fn:()=>Promise<T>):Promise<T> {
+        const session=client!.startSession();
+        try {
+          return await session.withTransaction(()=>transactionContext.run(session,fn));
+        } finally {await session.endSession()}
       },
       async save(code, room, create) {
         if (create) {
           try {
-            await societies.insertOne({ _id: code, room });
+            await societies.insertOne({ _id: code, room },{session:transactionContext.getStore()});
             return true;
           } catch (e) {
             if (e instanceof MongoServerError && e.code === 11000) return false;
@@ -46,7 +58,7 @@ export async function connect(
         // All changes to a round and its payment references commit together.
         const result = await societies.replaceOne(
           { _id: code, "room.version": room.version - 1 },
-          { room },
+          { room }, {session:transactionContext.getStore()},
         );
         return result.matchedCount === 1;
       },

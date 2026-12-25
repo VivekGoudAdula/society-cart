@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CalendarClock, MessageCircle, Minus, Plus, ReceiptText, ShoppingBasket } from 'lucide-react'
+import { CalendarClock, MessageCircle, ReceiptText, ShoppingBasket } from 'lucide-react'
 import type { Room, RequestData } from './community'
 import { compile, when } from './buying'
 import { money, sum } from './round'
@@ -56,19 +56,15 @@ export default function Resident({ room, cart, send }: Props) {
           {!sum(mine.packs) && !editing && <p>No items in this round.</p>}
           {goods.map((item, index) => {
             const quantity = editing ? draft[index] || 0 : mine.packs[index] || 0
-            if (!editing && !quantity) return null
+            if (!quantity) return null
             return (
               <div className="order-editor line" key={item.name}>
                 <span><Art i={index} product /> {item.name}<small>{money(rates[index])} · {item.pack} {item.unit}</small></span>
-                {editing ? <span className="stepper">
-                  <button aria-label={'Remove ' + item.name} disabled={!quantity} onClick={() => setDraft(draft.map((count, i) => i === index ? Math.max(0, count - 1) : count))}><Minus size={15} /></button>
-                  <b>{quantity}</b>
-                  <button aria-label={'Add ' + item.name} disabled={quantity >= item.stock} onClick={() => setDraft(draft.map((count, i) => i === index ? count + 1 : count))}><Plus size={15} /></button>
-                </span> : <b>{quantity} × {money(quantity * rates[index])}</b>}
+                <b>{quantity} × {money(quantity * rates[index])}</b>
               </div>
             )
           })}
-          {editing && <button className="btn" disabled={busy || draft.every((count, index) => count === cart[index])} onClick={updateOrder}>{busy ? 'Saving…' : sum(draft) ? 'Save order' : 'Remove order'}</button>}
+          {editing && <button className="btn" onClick={() => setPage('chat')}>Add groceries in chat</button>}
           {!!past.length && <><h3>Past rounds</h3>{past.map((round) => <div className="line" key={round.id}><span>{round.title}</span><span>{round.status}</span></div>)}</>}
         </section>
       )}

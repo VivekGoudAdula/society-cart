@@ -8,6 +8,8 @@ import {
 import type { Database } from "./database";
 import { MongoServerError } from "mongodb";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import {first} from "./rounds";
+import {initialShop} from "../frontend/src/catalog";
 
 const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -37,7 +39,18 @@ export function accounts(db: Database, secure: boolean) {
     const record = raw
       ? await db.sessions.findOne({ _id: key, expires: { $gt: new Date() } })
       : null;
-    const user = record ? { id: record.account } : null;
+    const account = record ? await db.users.findOne({_id:record.account}) : null;
+    if(account && !account.role){
+      const memberships=await db.db.collection<{room:{members:{account?:string;coordinator?:boolean;merchant?:boolean;name:string}[];rehearsal?:boolean}}>('societies').find({'room.members.account':account._id,'room.rehearsal':{$ne:true}}).toArray();
+      const roles=new Set(memberships.flatMap(s=>s.room.members.filter(m=>m.account===account._id).map(m=>m.coordinator?'coordinator':m.merchant?'merchant':'resident')));
+      if(roles.size===1){
+        const role=[...roles][0] as 'resident'|'coordinator'|'merchant';
+        const name=memberships.flatMap(s=>s.room.members).find(m=>m.account===account._id)?.name || 'Member';
+        await db.users.updateOne({_id:account._id,role:{$exists:false}},{$set:{role,name}});
+        account.role=role;account.name=name;
+      }
+    }
+    const user = account ? { id: account._id, role:account.role } : null;
     return { key, user };
   }
   async function auth(
@@ -54,11 +67,21 @@ export function accounts(db: Database, secure: boolean) {
       if (!user) return send(200, null);
       const profile = await db.users.findOne(
         { _id: user.id },
-        { projection: { email: 1 } },
+        { projection: { email: 1, name:1, role:1 } },
       );
       if (!profile) return send(200, null);
+      if (!profile.role) return send(409,{error:'This older account needs a role migration before sign-in.'});
+      if(profile.role==='merchant'){
+        const societies=db.db.collection<{_id:string;room:import('./room-api').Room}>('societies');
+        const own=await societies.findOne({'room.members':{$elemMatch:{account:user.id,flat:'STORE',merchant:true}},'room.storeOwner':{$exists:false}});
+        if(own && !own.room.rehearsal){
+          await societies.updateOne({_id:own._id,'room.storeOwner':{$exists:false},'room.version':own.room.version},{$set:{'room.storeOwner':user.id},$inc:{'room.version':1}});
+        }
+      }
       return send(200, {
         email: profile.email,
+        name: profile.name,
+        role: profile.role,
         profiles: await db.profiles(user.id),
       });
     }
@@ -110,7 +133,7 @@ export function accounts(db: Database, secure: boolean) {
       typeof data?.email === "string" ? data.email.trim().toLowerCase() : "";
     const password = data?.password;
     if (
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || /^\+?[0-9]{8,15}$/.test(email)) ||
       email.length > 254 ||
       typeof password !== "string" ||
       password.length < 15 ||
@@ -126,19 +149,39 @@ export function accounts(db: Database, secure: boolean) {
       const hash = await derive(password, salt);
       if (action === "register") {
         const id = randomUUID();
+        const name=typeof data.name==='string'?data.name.trim():'';
+        const role=data.role;
+        if(!name || name.length>32 || !['resident','coordinator','merchant'].includes(role))return send(400,{error:'Enter your name and choose a role.'});
+        const flat=role==='resident' ? String(data.flat||'').trim().toUpperCase() : role==='coordinator'?'COORD':'STORE';
+        if(!/^[A-Z0-9][A-Z0-9-]{0,13}$/.test(flat))return send(400,{error:'Enter a valid flat number.'});
+        const address=String(data.address||'').trim();
+        if(role!=='resident' && (!address || address.length>120))return send(400,{error:'Enter an address.'});
+        const society=String(data.society||'').trim(), store=String(data.store||'').trim();
+        if(role==='coordinator' && (!society || !store) || role==='merchant' && !store)return send(400,{error:'Enter the society and store details.'});
+        let code=role==='resident'?String(data.code||'').trim().toUpperCase():randomBytes(6).toString('hex').toUpperCase();
+        let room=role==='resident'?await db.store.load(code):undefined;
+        if(role==='resident' && (!room || room.rehearsal))return send(400,{error:'Invalid society invite code.'});
+        if(room?.members.some(m=>m.flat.replaceAll('-','')===flat.replaceAll('-','')))return send(409,{error:'This flat has already joined.'});
         try {
           await db.users.insertOne({
             _id: id,
             email,
             salt,
             hash: hash.toString("hex"),
+            name,role,address,
           });
         } catch (e) {
           if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
           return send(409, {
-            error: "Unable to register this email. Try signing in.",
+            error: "This email or phone is already registered. Try signing in.",
           });
         }
+        try{
+          const member={name,flat,token:randomUUID(),packs:initialShop().products.map(()=>0),account:id,coordinator:role==='coordinator',merchant:role==='merchant',approved:role!=='resident'};
+          if(room){room.members.push(member);room.version++}
+          else room={name:role==='merchant'?store:society,store,shop:initialShop(),round:first(),history:[],version:1,packed:false,members:[member],messages:[],...(role==='merchant'?{storeOwner:id}:{})};
+          if(!await db.store.save(code,room,role!=='resident'))throw Error('Society changed');
+        }catch{await db.users.deleteOne({_id:id});return send(409,{error:'Could not join this society. Please try again.'})}
         return rotate(id);
       }
       if (!row || !timingSafeEqual(Buffer.from(row.hash, "hex"), hash))

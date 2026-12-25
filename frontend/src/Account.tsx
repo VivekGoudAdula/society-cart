@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { Logo } from './Shared'
 export type Profile = { code: string; label: string; token: string }
-type Account = { email: string; profiles: Profile[] }
+export type Account = { email: string; name:string; role:'resident'|'coordinator'|'merchant'; profiles: Profile[] }
 export const secured = !!document.querySelector('meta[name="society-accounts"]')
 async function auth(action: string, body = {}, signal?: AbortSignal) {
   const res = await fetch('/api/auth/' + action, {
@@ -22,9 +22,10 @@ export function SignOut() {
       onClick={async () => {
         try {
           await auth('logout')
-          for (const key of Object.keys(sessionStorage))
-            if (key.startsWith('bag:') || key === 'society:current') sessionStorage.removeItem(key)
-          location.hash = 'app/resident'
+          sessionStorage.clear()
+          localStorage.removeItem('society:last')
+          localStorage.removeItem('society:profiles')
+          location.hash = 'auth'
           location.reload()
         } catch {
           set(true)
@@ -38,6 +39,7 @@ export function SignOut() {
 export function AccountGate({ children }: { children: (a: Account) => ReactNode }) {
   const [account, set] = useState<Account | null>()
   const [register, choose] = useState(false)
+  const [role,selectRole]=useState<'resident'|'coordinator'|'merchant'>('resident')
   const [busy, pending] = useState(false)
   const [error, fail] = useState('')
   const [warming, wake] = useState(false)
@@ -92,7 +94,7 @@ export function AccountGate({ children }: { children: (a: Account) => ReactNode 
       </div>
       <div className="welcome">
         <div className="switch">
-          {['Sign in', 'Create account'].map((label, i) => (
+          {['Sign in', 'Sign up'].map((label, i) => (
             <button
               key={label}
               aria-pressed={register === !!i}
@@ -117,7 +119,7 @@ export function AccountGate({ children }: { children: (a: Account) => ReactNode 
             const data = Object.fromEntries(new FormData(e.currentTarget))
             pending(true)
             try {
-              await auth(register ? 'register' : 'login', data)
+              await auth(register ? 'register' : 'login', register?{...data,role}:data)
               set(await auth('session'))
             } catch (err) {
               fail((err as Error).message)
@@ -126,10 +128,17 @@ export function AccountGate({ children }: { children: (a: Account) => ReactNode 
             }
           }}
         >
+          {register && <label>Your name<input required name="name" maxLength={32}/></label>}
           <label>
-            Email address
-            <input required type="email" autoComplete="username" name="email" maxLength={254} />
+            Email or phone
+            <input required type="text" autoComplete="username" name="email" maxLength={254} />
           </label>
+          {register && <fieldset className="role-choice"><legend>Choose your role</legend>
+            {([['resident','Resident'],['coordinator','Society Coordinator'],['merchant','Kirana Merchant']] as const).map(([id,label])=><label key={id}><input type="radio" name="selectedRole" checked={role===id} onChange={()=>selectRole(id)}/>{label}</label>)}
+          </fieldset>}
+          {register && role==='resident' && <><label>Society invite code<input required name="code" maxLength={12} defaultValue={location.hash.startsWith('#join/')?location.hash.slice(6):''}/></label><label>Flat number<input required name="flat" maxLength={14}/></label></>}
+          {register && role==='coordinator' && <><label>Society name<input required name="society" maxLength={48}/></label><label>Society address<input required name="address" maxLength={120}/></label><label>Kirana store name<input required name="store" maxLength={48}/></label></>}
+          {register && role==='merchant' && <><label>Store name<input required name="store" maxLength={48}/></label><label>Store address<input required name="address" maxLength={120}/></label></>}
           <label>
             Password
             <input

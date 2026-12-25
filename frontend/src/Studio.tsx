@@ -12,10 +12,13 @@ type Props = {
   cart: number[]
   packed: boolean
   role: string
+  accountName?:string
+  memberships?:{token:string;code:string;label:string}[]
+  switchMembership?:(token:string)=>void
   room: Room
   send: (body: RequestData) => Promise<boolean>
 }
-export default function Studio({ cart, role, room, send }: Props) {
+export default function Studio({ cart, role, room, send, accountName, memberships, switchMembership }: Props) {
   const [invite, setInvite] = useState(false)
   const me = room.members.find((member) => member.flat === room.flat)!
   const title =
@@ -30,6 +33,7 @@ export default function Studio({ cart, role, room, send }: Props) {
       <header>
         <div className="wrap head">
           <Logo />
+          {accountName && <span>{accountName} · {role === 'merchant'?'Kirana Merchant':role === 'coordinator'?'Society Coordinator':'Resident'}</span>}
           <a href="#top">
             <ArrowLeft size={17} /> Home
           </a>
@@ -53,7 +57,7 @@ export default function Studio({ cart, role, room, send }: Props) {
                 <UserPlus /> Invite residents
               </button>
             )}
-            <a href="#join/">Switch society</a>
+            {role==='merchant' && memberships ? <label>Workspace <select aria-label="Store workspace" value={room.token} onChange={e=>switchMembership?.(e.target.value)}>{memberships.map(p=><option key={p.token} value={p.token}>{p.label}</option>)}</select></label> : <a href="#join/">Switch society</a>}
             {room.access && <SignOut />}
           </div>
         </div>
@@ -70,7 +74,7 @@ export default function Studio({ cart, role, room, send }: Props) {
         {role === 'coordinator' ? (
           <SimpleCoordinator room={room} send={send} />
         ) : role === 'merchant' ? (
-          <SimpleMerchant room={room} send={send} />
+          <SimpleMerchant room={room} send={send} memberships={memberships} switchMembership={switchMembership} />
         ) : (
           <Resident room={room} cart={cart} send={send} />
         )}
