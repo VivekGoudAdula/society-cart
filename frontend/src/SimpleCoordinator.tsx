@@ -13,6 +13,7 @@ export default function SimpleCoordinator({ room, send }: Props) {
   const { counts, flats, bill, products, rates } = compile(round.orders ?? room.members, round.rates, goods)
   const requests = round.requests ?? []
   const pendingRequests = requests.filter((r) => r.status === 'unlisted')
+  const pendingApprovals = room.members.filter((m) => m.flat !== '*' && m.approved === false).length
   const allDeliveryFlats = [...new Set([...flats.map((f) => f.flat), ...requests.filter((r) => r.status === 'confirmed' || r.status === 'unlisted').map((r) => r.flat)])].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
   const run = async (body: RequestData) => { setBusy(true); await send(body); setBusy(false) }
   const link = location.origin + location.pathname + '#join/' + room.code
@@ -24,7 +25,10 @@ export default function SimpleCoordinator({ room, send }: Props) {
     <nav className="simple-nav" aria-label="Coordinator pages">
       <button aria-pressed={page === 'home'} onClick={() => setPage('home')}><Clock3 size={17} /> Dashboard</button>
       <button aria-pressed={page === 'round'} onClick={() => setPage('round')}><ClipboardList size={17} /> Round view</button>
-      <button aria-pressed={page === 'members'} onClick={() => setPage('members')}><Users size={17} /> Members</button>
+      <button aria-pressed={page === 'members'} aria-label="Members" onClick={() => setPage('members')}>
+        <Users size={17} /> Members
+        {!!pendingApprovals && <span className="nav-badge" aria-hidden="true">{pendingApprovals}</span>}
+      </button>
       <button aria-pressed={page === 'delivery'} onClick={() => setPage('delivery')}><Check size={17} /> Delivery</button>
     </nav>
     {page === 'home' && <div className="simple-grid">
