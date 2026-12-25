@@ -134,6 +134,9 @@ function App({ profiles }: { profiles?: Profile[] }) {
           <a href="#join/">Switch society</a>
         </div>
       )
+    const profile = room.members.find((member) => member.flat === room.flat)
+    if (room.access && profile && profile.approved === false)
+      return <div className="waiting"><h2>Waiting for approval</h2><p>Your coordinator will approve your flat before you can join this buying round.</p><a href="#join/">Switch society</a></div>
     const cart = room.members.find((m) => m.flat === room.flat)!.packs
     return (
       <>

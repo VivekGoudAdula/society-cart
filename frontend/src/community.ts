@@ -1,4 +1,4 @@
-export type Member = { name: string; flat: string; packs: number[]; merchant?: boolean }
+export type Member = { name: string; flat: string; packs: number[]; merchant?: boolean; approved?: boolean }
 export type Room = {
   rehearsal?: boolean
   access?: string[]

@@ -19,6 +19,7 @@ type Member = {
   account?: string;
   coordinator?: boolean;
   merchant?: boolean;
+  approved?: boolean;
 };
 export type Room = {
   tickets?: Record<string, ReturnType<typeof ticket> & { created?: boolean }>;
@@ -218,6 +219,7 @@ export function roomApi(
         Object.assign(me, {
           account,
           coordinator: action === "create",
+          approved: action === "create",
           merchant: !!practice,
         });
       room.members.push(me);
@@ -255,6 +257,9 @@ export function roomApi(
         "collect",
         "finish",
         "assignMerchant",
+        "markPaid",
+        "removeMember",
+        "approveMember",
       ];
       check(
         shared.includes(action) ||
@@ -262,6 +267,8 @@ export function roomApi(
           (me.coordinator && admin.includes(action)),
         "Access denied.",
       );
+      if (me.approved === false && !["read", "approveMember"].includes(action))
+        check(false, "Waiting for coordinator approval.");
     }
     if (!["join", "create", "chat", "read", "extract"].includes(action)) {
       check(
@@ -298,7 +305,20 @@ export function roomApi(
       }
       return extract(text, key || "", fetch, goods);
     }
-    if (database && action === "assignMerchant") {
+    if (database && action === "markPaid") {
+      const flat = clean(body.flat, 14).toUpperCase()
+      check(room.members.some((member) => member.flat === flat), "Choose a resident.")
+      room.round.payments = { ...room.round.payments, [flat]: body.paid === false ? "Expired" : "Paid" }
+    } else if (database && action === "removeMember") {
+      const flat = clean(body.flat, 14).toUpperCase()
+      check(flat && flat !== me.flat, "You cannot remove your own account.")
+      check(room.members.some((member) => member.flat === flat), "Choose a resident.")
+      room.members = room.members.filter((member) => member.flat !== flat)
+    } else if (database && action === "approveMember") {
+      const member = room.members.find((candidate) => candidate.flat === clean(body.flat, 14).toUpperCase())
+      check(member, "Choose a resident.")
+      member.approved = true
+    } else if (database && action === "assignMerchant") {
       check(
         body.flat === "" || room.members.some((m) => m.flat === body.flat),
         "Choose a member.",
@@ -357,11 +377,12 @@ export function roomApi(
           ...(me.merchant ? ["merchant"] : []),
         ]
       : undefined;
-    const members = room.members.map(({ name, flat, packs, merchant }) => ({
+    const members = room.members.map(({ name, flat, packs, merchant, approved }) => ({
       name,
       flat,
       packs,
       merchant,
+      approved,
     }));
     if (database && !me.coordinator && !me.merchant) {
       const mine = me.flat;
@@ -372,7 +393,7 @@ export function roomApi(
         0,
         members.length,
         ...members.filter((m) => m.flat === mine),
-        { name: "Neighbours", flat: "*", packs: totals, merchant: undefined },
+        { name: "Neighbours", flat: "*", packs: totals, merchant: undefined, approved: undefined },
       );
       room.shop.log = [];
       for (const round of [room.round, ...room.history]) {

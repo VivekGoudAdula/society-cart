@@ -13,7 +13,8 @@ type Props = {
 }
 export function Chat({ room, send, add }: Props) {
   const [text, type] = useState(''),
-    [busy, set] = useState(false)
+    [busy, set] = useState(false),
+    [reply, setReply] = useState('')
   const log = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = log.current!
@@ -70,7 +71,18 @@ export function Chat({ room, send, add }: Props) {
           e.preventDefault()
           if (!text.trim() || busy) return
           set(true)
-          if (await send({ action: 'chat', text })) type('')
+          const grocery = parseMessage(text)
+          if (await send({ action: 'chat', text })) {
+            if (grocery) {
+              const items = grocery
+                .map((count, index) => count ? count + ' × ' + room.shop.products[index]?.name : '')
+                .filter(Boolean)
+              setReply('Society Cart understood: ' + items.join(', ') + '. Review it in Orders before the cut-off.')
+            } else {
+              setReply('Society Cart: I saved your message. Add a quantity and item name for an order summary.')
+            }
+            type('')
+          }
           set(false)
         }}
       >
@@ -89,6 +101,7 @@ export function Chat({ room, send, add }: Props) {
         </div>
         <small>Everyone in this society can read your messages. Use Shop for private lists.</small>
       </form>
+      {reply && <p className="ai-chat-reply" role="status"><b>Society Cart</b> · {reply}</p>}
     </section>
   )
 }
