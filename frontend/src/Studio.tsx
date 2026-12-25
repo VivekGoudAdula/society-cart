@@ -34,9 +34,13 @@ export default function Studio({ cart, role, room, send, accountName, membership
         <div className="wrap head">
           <Logo />
           {accountName && <span>{accountName} · {role === 'merchant'?'Kirana Merchant':role === 'coordinator'?'Society Coordinator':'Resident'}</span>}
-          <a href="#top">
-            <ArrowLeft size={17} /> Home
-          </a>
+          {room.access ? (
+            <SignOut />
+          ) : (
+            <a href="#top">
+              <ArrowLeft size={17} /> Home
+            </a>
+          )}
         </div>
       </header>
       <main className="wrap">
@@ -57,8 +61,7 @@ export default function Studio({ cart, role, room, send, accountName, membership
                 <UserPlus /> Invite residents
               </button>
             )}
-            {role==='merchant' && memberships ? <label>Workspace <select aria-label="Store workspace" value={room.token} onChange={e=>switchMembership?.(e.target.value)}>{memberships.map(p=><option key={p.token} value={p.token}>{p.label}</option>)}</select></label> : <a href="#join/">Switch society</a>}
-            {room.access && <SignOut />}
+            {role==='merchant' && memberships ? <label>Workspace <select aria-label="Store workspace" value={room.token} onChange={e=>switchMembership?.(e.target.value)}>{memberships.map(p=><option key={p.token} value={p.token}>{p.label}</option>)}</select></label> : !room.access && <a href="#join/">Switch society</a>}
           </div>
         </div>
         <div className="tabs">

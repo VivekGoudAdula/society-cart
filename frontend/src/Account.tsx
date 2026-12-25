@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, LogOut } from 'lucide-react'
 import { Logo } from './Shared'
 export type Profile = { code: string; label: string; token: string }
 export type Account = { email: string; name:string; role:'resident'|'coordinator'|'merchant'; profiles: Profile[] }
@@ -19,6 +19,7 @@ export function SignOut() {
   const [failed, set] = useState(false)
   return (
     <button
+      className="signout-btn"
       onClick={async () => {
         try {
           await auth('logout')
@@ -32,6 +33,7 @@ export function SignOut() {
         }
       }}
     >
+      <LogOut size={16} />
       {failed ? 'Retry sign out' : 'Sign out'}
     </button>
   )
