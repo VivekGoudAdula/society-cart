@@ -4,6 +4,15 @@ export type Match = {
   product: number
   packs: number
   issue: 'choose' | 'missing' | 'size' | 'unknown' | ''
+  itemName?: string
+  normalizedName?: string
+  quantity?: number
+  unit?: 'kg' | 'L' | 'pc'
+  requestedQuantity?: number
+  requestedUnit?: string
+  candidates?: number[]
+  substitute?: number
+  stockState?: 'matched' | 'low_or_out_of_stock' | 'unlisted'
 }
 export type Extraction = { mode: 'groq' | 'local' | 'unavailable'; items: Match[] }
 export function combine(items: Match[], goods: unknown[] = defaults) {

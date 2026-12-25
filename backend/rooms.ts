@@ -1,3 +1,4 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { credentials, sandbox } from "./cashfree";
 import { roomApi, type Room } from "./room-api";
@@ -12,7 +13,7 @@ export function rooms(path: string, gateway = sandbox, getKeys = credentials) {
   const update = db.prepare(
     "UPDATE rooms SET data=? WHERE code=? AND json_extract(data,'$.version')=?",
   );
-  return roomApi(
+  const handler = roomApi(
     path,
     {
       seed(room) {
@@ -47,4 +48,6 @@ export function rooms(path: string, gateway = sandbox, getKeys = credentials) {
     gateway,
     getKeys,
   );
+  // Keep 2-arg arity so Connect/Vite middleware does not treat it as a 4-arg error handler.
+  return (req: IncomingMessage, res: ServerResponse) => handler(req, res);
 }

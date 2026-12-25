@@ -38,7 +38,7 @@ type Props = {
   initial: string
   initialResult?: Extraction
   limits: number[]
-  apply: (counts: number[]) => void | Promise<void>
+  apply: (counts: number[], unlisted?: Match[]) => void | Promise<void>
   onDismiss?: () => void
 }
 export default function Assistant({ room, initial, initialResult, limits, apply, onDismiss }: Props) {
@@ -86,7 +86,10 @@ export default function Assistant({ room, initial, initialResult, limits, apply,
     }
   }
   const rows = result?.items || []
-  const counts = combine(rows, goods)
+  const catalogueRows = rows.filter((r) => !(r.issue === 'unknown' && r.product < 0))
+  const unlistedRows = rows.filter((r) => r.issue === 'unknown' && r.product < 0)
+  const counts = combine(catalogueRows, goods)
+  const canSubmit = Boolean(counts && (sum(counts) > 0 || unlistedRows.length > 0))
   const over = counts?.findIndex((n, i) => n > limits[i]) ?? -1
   function change(i: number, m?: Match) {
     if (!result) return
@@ -178,21 +181,72 @@ export default function Assistant({ room, initial, initialResult, limits, apply,
           </small>
           {rows.map((row, i) => {
             const { product: id, issue, packs } = row
+            const isUnlisted = issue === 'unknown' && id < 0
             const valid = id >= 0 && packs > 0 && packs <= limits[id]
+            const sub = row.substitute !== undefined ? goods[row.substitute] : undefined
             return (
-              <div key={i} className={'match ' + (issue ? 'clarify' : '')}>
+              <div key={i} className={'match ' + (issue || row.stockState === 'low_or_out_of_stock' ? 'clarify' : '')}>
                 <div className="match-title">
                   {goods[id] && <Art product i={id} />}
                   <div>
                     <b>{row.source}</b>
                     <small>
-                      {issue ? questions[issue][lang] : goods[id].name + ' · ' + size(id, packs)}
+                      {isUnlisted
+                        ? `Not in catalogue · Will ask store (${row.requestedQuantity ?? 1} ${row.requestedUnit ?? 'pc'} ${row.itemName ?? ''})`
+                        : row.stockState === 'low_or_out_of_stock'
+                          ? limits[id] > 0
+                            ? `Only ${limits[id]} left in stock`
+                            : 'Out of stock'
+                          : issue
+                            ? questions[issue][lang]
+                            : goods[id].name + ' · ' + size(id, packs)}
                     </small>
                   </div>
                   <button type="button" aria-label={'Skip ' + row.source} onClick={() => change(i)}>
                     <X size={17} /> Skip
                   </button>
                 </div>
+                {!!row.candidates?.length && (
+                  <div className="candidate-chips">
+                    <span>Did you mean:</span>
+                    {row.candidates.map((cid) => (
+                      <button
+                        key={cid}
+                        type="button"
+                        onClick={() =>
+                          change(i, {
+                            ...row,
+                            product: cid,
+                            issue: row.packs > 0 ? '' : 'missing',
+                            candidates: undefined,
+                          })
+                        }
+                      >
+                        {goods[cid].name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {row.stockState === 'low_or_out_of_stock' && sub && row.substitute !== undefined && (
+                  <div className="candidate-chips">
+                    <span>Substitute in {sub.category}:</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        change(i, {
+                          ...row,
+                          product: row.substitute!,
+                          packs: Math.min(row.packs || 1, limits[row.substitute!]),
+                          issue: '',
+                          stockState: 'matched',
+                          substitute: undefined,
+                        })
+                      }
+                    >
+                      Switch to {sub.name} (₹{sub.retail})
+                    </button>
+                  </div>
+                )}
                 <div className="answers">
                   <select
                     aria-label={'Product for ' + row.source}
@@ -203,11 +257,13 @@ export default function Assistant({ room, initial, initialResult, limits, apply,
                         product: Number(e.target.value),
                         issue: 'missing',
                         packs: 0,
+                        candidates: undefined,
+                        stockState: 'matched',
                       })
                     }
                   >
-                    <option value={-1} disabled>
-                      Choose product
+                    <option value={-1}>
+                      {isUnlisted ? 'Request from store (unlisted)' : 'Choose product'}
                     </option>
                     {goods.map(
                       (g, j) =>
@@ -227,7 +283,8 @@ export default function Assistant({ room, initial, initialResult, limits, apply,
                       change(i, {
                         ...row,
                         packs: Number(e.target.value),
-                        issue: issue ? 'choose' : '',
+                        issue: issue && issue !== 'choose' && issue !== 'missing' ? '' : '',
+                        stockState: 'matched',
                       })
                     }
                   >
@@ -245,14 +302,14 @@ export default function Assistant({ room, initial, initialResult, limits, apply,
                   <small>
                     {limits[id]
                       ? 'Only ' + limits[id] + ' additional packs available.'
-                      : 'No stock left. Choose another item or skip.'}
+                      : 'No stock left. Choose a substitute or skip.'}
                   </small>
                 )}
-                {issue && valid && (
+                {issue && !isUnlisted && valid && (
                   <button
                     className="resolve"
                     type="button"
-                    onClick={() => change(i, { ...row, issue: '' })}
+                    onClick={() => change(i, { ...row, issue: '', stockState: 'matched' })}
                   >
                     <Check size={17} /> Use {packs} × {goods[id].name} ({size(id)})
                   </button>
@@ -273,10 +330,10 @@ export default function Assistant({ room, initial, initialResult, limits, apply,
             <button
               type="button"
               className="btn"
-              disabled={!counts || over >= 0}
+              disabled={!canSubmit || over >= 0}
               onClick={async () => {
-                if (counts && over < 0) {
-                  await apply(counts)
+                if (counts && canSubmit && over < 0) {
+                  await apply(counts, unlistedRows)
                   type('')
                   set(undefined)
                   onDismiss?.()
@@ -284,7 +341,7 @@ export default function Assistant({ room, initial, initialResult, limits, apply,
                 }
               }}
             >
-              Add to bag <ArrowRight />
+              {unlistedRows.length && !sum(counts || []) ? 'Send request to store' : 'Add to bag'} <ArrowRight />
             </button>
           </div>
         </>

@@ -1,6 +1,24 @@
 import { catalogue, initialShop, type Product } from './catalog'
 import { sum } from './round'
 export type Order = { flat: string; packs: number[] }
+export type ItemStatus = 'matched' | 'low_or_out_of_stock' | 'unlisted' | 'confirmed' | 'declined'
+export type UnlistedRequest = {
+  id: string
+  flat: string
+  originalText: string
+  itemName: string
+  normalizedName: string
+  quantity: number
+  unit: 'kg' | 'L' | 'pc'
+  requestedQuantity: number
+  requestedUnit: string
+  status: 'unlisted' | 'confirmed' | 'declined'
+  unitPrice?: number
+  productIndex?: number
+  decisionNote?: string
+  decidedAt?: number
+  seen?: boolean
+}
 export type BuyingRound = {
   payments?: Record<string, 'Paid' | 'Pending' | 'Expired'>
   catalog?: Product[]
@@ -15,6 +33,28 @@ export type BuyingRound = {
   closedAt?: number
   rates?: number[]
   orders?: Order[]
+  requests?: UnlistedRequest[]
+}
+export function extraBill(requests: UnlistedRequest[] = [], flat?: string) {
+  return sum(
+    requests
+      .filter(
+        (r) =>
+          r.status === 'confirmed' &&
+          r.productIndex === undefined &&
+          (!flat || r.flat === flat),
+      )
+      .map((r) => Math.round(r.quantity * (r.unitPrice || 0))),
+  )
+}
+export function bagLineStatus(
+  product: Product | undefined,
+  packs: number,
+  available: number,
+): ItemStatus {
+  if (!product || !product.active) return 'unlisted'
+  if (available <= 0 || packs > available) return 'low_or_out_of_stock'
+  return 'matched'
 }
 export function compile(orders: Order[], locked?: number[], items = initialShop().products) {
   const { goods, price, categories } = catalogue(items)

@@ -5,6 +5,7 @@ export type Room = {
   storeCode?:string
   otherReserved?:number[]
   sharedVersion?:number
+  linkedRequests?: { code: string; name: string; requests: import('./buying').UnlistedRequest[] }[]
   access?: string[]
   memberCount: number
   orderingCount: number

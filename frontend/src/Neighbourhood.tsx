@@ -1,11 +1,11 @@
 import Payment from './Payment'
-import { compile } from './buying'
+import { compile, extraBill } from './buying'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, Send, Printer, ShoppingBasket, UsersRound } from 'lucide-react'
 import { Art, Dialog } from './Shared'
 import type { Room, RequestData } from './community'
 import { money, parseMessage, sum } from './round'
-import { combine, type Extraction } from './grocery'
+import { combine, type Extraction, type Match } from './grocery'
 import Assistant from './Assistant'
 import './assistant.css'
 
@@ -14,13 +14,17 @@ type Props = {
   send: (body: RequestData) => Promise<boolean>
   add: (text: string) => void
 }
-const groceryHint = /\d|[०-९౦-౯]|rice|milk|oil|atta|doodh|dal|tomato|sugar|wheat|basmati|chawal|pappu|paalu|biyyam|चावल|दूध|आटा|दाल|టమాటాలు|పాలు|బియ్యం|పిండి/i
+const groceryHint = /\d|[०-९౦-౯]|rice|milk|oil|atta|doodh|dal|tomato|sugar|cheeni|chini|salt|namak|butter|makkhan|paneer|ghee|tea|chai|coffee|poha|sooji|suji|besan|haldi|jeera|onion|potato|egg|bread|wheat|basmati|chawal|pappu|paalu|biyyam|चावल|दूध|आटा|दाल|चीनी|नमक|టమాటాలు|పాలు|బియ్యం|పిండి/i
 export function Chat({ room, send, add }: Props) {
+  const storageKey = 'handled:' + room.token + ':' + room.round.id
   const [text, type] = useState(''),
     [busy, set] = useState(false),
     [reply, setReply] = useState(''),
     [lastAdded, setLastAdded] = useState<number[] | null>(null),
-    [pending, setPending] = useState<{ text: string; result: Extraction } | null>(null)
+    [pending, setPending] = useState<{ text: string; result: Extraction } | null>(null),
+    [handled, setHandled] = useState<string[]>(() =>
+      JSON.parse(localStorage.getItem(storageKey) || '[]'),
+    )
   const log = useRef<HTMLDivElement>(null)
   const open = room.round.status === 'Open'
   const limits = room.shop.products.map((p, i) =>
@@ -36,25 +40,53 @@ export function Chat({ room, send, add }: Props) {
     el.scrollTop = el.scrollHeight
     localStorage.setItem('read:' + room.token, String(room.messages.length))
   }, [room.messages.length])
-  async function addCounts(counts: number[]) {
-    const mine = room.members.find((m) => m.flat === room.flat)
-    if (!mine) return false
-    const ok = await send({
-      action: 'order',
-      packs: mine.packs.map((n, i) => n + (counts[i] || 0)),
-      revision: room.shop.revision,
+  function markHandled(msgKey: string) {
+    setHandled((prev) => {
+      if (prev.includes(msgKey)) return prev
+      const next = [...prev, msgKey]
+      localStorage.setItem(storageKey, JSON.stringify(next))
+      return next
     })
-    if (ok) {
-      const summary = counts
-        .map((count, index) => (count ? count + ' × ' + room.shop.products[index]?.name : ''))
-        .filter(Boolean)
-        .join(', ')
-      setLastAdded(counts)
-      setReply('Added to your order: ' + summary)
-    }
-    return ok
   }
-  async function processGroceries(message: string) {
+  async function applyBoth(counts: number[], unlisted: Match[] = []) {
+    const parts: string[] = []
+    const mine = room.members.find((m) => m.flat === room.flat)
+    if (mine && sum(counts) > 0) {
+      const ok = await send({
+        action: 'order',
+        packs: mine.packs.map((n, i) => n + (counts[i] || 0)),
+        revision: room.shop.revision,
+      })
+      if (ok) {
+        const summary = counts
+          .map((count, index) => (count ? count + ' × ' + room.shop.products[index]?.name : ''))
+          .filter(Boolean)
+          .join(', ')
+        setLastAdded(counts)
+        parts.push('Added to your order: ' + summary)
+      }
+    }
+    if (unlisted.length > 0) {
+      const items = unlisted.map((u) => ({
+        originalText: u.source,
+        itemName: u.itemName || u.source,
+        normalizedName: u.normalizedName || u.source.toLowerCase(),
+        quantity: u.quantity || 1,
+        unit: u.unit || 'pc',
+        requestedQuantity: u.requestedQuantity || 1,
+        requestedUnit: u.requestedUnit || 'pc',
+      }))
+      const ok = await send({ action: 'addUnlisted', items })
+      if (ok) {
+        parts.push(
+          'Waiting for store: ' +
+            items.map((it) => `${it.requestedQuantity} ${it.requestedUnit} ${it.itemName}`).join(', '),
+        )
+      }
+    }
+    if (parts.length) setReply(parts.join(' · '))
+  }
+  async function processGroceries(message: string, msgKey?: string) {
     if (!open || (!parseMessage(message) && !groceryHint.test(message))) return
     setReply('Matching "' + message + '" with ' + room.store + '…')
     setLastAdded(null)
@@ -74,15 +106,27 @@ export function Chat({ room, send, add }: Props) {
         setReply('')
         return
       }
-      const counts = combine(data.items, room.shop.products)
-      if (counts && counts.some((n) => n > 0) && counts.every((n, i) => n <= limits[i])) {
+      const matchedItems = data.items.filter(
+        (m) => m.product >= 0 && !m.issue && m.stockState !== 'low_or_out_of_stock',
+      )
+      const unlistedItems = data.items.filter((m) => m.product < 0 && m.issue === 'unknown')
+      const needsAttention = data.items.filter(
+        (m) =>
+          (m.issue && !(m.product < 0 && m.issue === 'unknown')) ||
+          m.stockState === 'low_or_out_of_stock',
+      )
+      const counts = combine(matchedItems, room.shop.products)
+      const withinStock = Boolean(counts && counts.every((n, i) => n <= limits[i]))
+      if (!needsAttention.length && counts && withinStock && (sum(counts) > 0 || unlistedItems.length > 0)) {
         setPending(null)
-        await addCounts(counts)
+        await applyBoth(counts, unlistedItems)
+        if (msgKey) markHandled(msgKey)
         return
       }
-      if (data.items.some((item) => item.product >= 0)) {
-        setReply('Choose the exact item or pack count below to add it to your order.')
+      if (needsAttention.length > 0 || unlistedItems.length > 0) {
+        setReply('Confirm or choose options below to add to your order.')
         setPending({ text: message, result: data })
+        if (msgKey) markHandled(msgKey)
         return
       }
       setReply('')
@@ -105,33 +149,40 @@ export function Chat({ room, send, add }: Props) {
       </div>
       <div className="log" ref={log} role="log" aria-label="Group messages" tabIndex={0}>
         {!room.messages.length && (
-          <p>Start the conversation, or type groceries like “2 kg atta, 1 L milk” to add directly to your order.</p>
+          <p>Start the conversation, or type groceries like “2 kg atta, 3 kg sugar” to add directly to your order.</p>
         )}
-        {room.messages.map((m, i) => (
-          <div key={i} className={'post ' + (m.flat === room.flat ? 'mine' : '')}>
-            <span className="initial">{m.name[0]}</span>
-            <div>
-              <b>
-                {m.flat === room.flat ? 'You' : m.name} · {m.flat}
-              </b>{' '}
-              <small>
-                {new Date(m.time).toLocaleString('en-IN', {
-                  day: 'numeric',
-                  month: 'short',
-                  hour: 'numeric',
-                  minute: '2-digit',
-                })}
-              </small>
-              <p>{m.text}</p>
-              {open &&
-                (parseMessage(m.text) || groceryHint.test(m.text)) && (
-                  <button onClick={() => processGroceries(m.text)}>
-                    <ShoppingBasket size={16} /> Add to my order
-                  </button>
-                )}
+        {room.messages.map((m, i) => {
+          const msgKey = m.flat + ':' + m.text
+          const isHandled = handled.includes(msgKey) || (m.flat === room.flat && (room.round.requests ?? []).some((r) => r.originalText === m.text))
+          const isGrocery = open && (parseMessage(m.text) || groceryHint.test(m.text))
+          return (
+            <div key={i} className={'post ' + (m.flat === room.flat ? 'mine' : '')}>
+              <span className="initial">{m.name[0]}</span>
+              <div>
+                <b>
+                  {m.flat === room.flat ? 'You' : m.name} · {m.flat}
+                </b>{' '}
+                <small>
+                  {new Date(m.time).toLocaleString('en-IN', {
+                    day: 'numeric',
+                    month: 'short',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  })}
+                </small>
+                <p>{m.text}</p>
+                {isGrocery &&
+                  (isHandled ? (
+                    <span className="added-pill"><Check size={14} /> Added</span>
+                  ) : (
+                    <button onClick={() => processGroceries(m.text, msgKey)}>
+                      <ShoppingBasket size={16} /> Add to my order
+                    </button>
+                  ))}
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
       {reply && (
         <div className="ai-chat-reply" role="status">
@@ -170,8 +221,8 @@ export function Chat({ room, send, add }: Props) {
             initialResult={pending.result}
             limits={limits}
             onDismiss={() => setPending(null)}
-            apply={async (counts) => {
-              await addCounts(counts)
+            apply={async (counts, unlisted = []) => {
+              await applyBoth(counts, unlisted)
             }}
           />
         </div>
@@ -182,9 +233,11 @@ export function Chat({ room, send, add }: Props) {
           const message = text.trim()
           if (!message || busy) return
           set(true)
+          const msgKey = room.flat + ':' + message
           if (await send({ action: 'chat', text: message })) {
             type('')
-            await processGroceries(message)
+            markHandled(msgKey)
+            await processGroceries(message, msgKey)
           }
           set(false)
         }}
@@ -192,7 +245,7 @@ export function Chat({ room, send, add }: Props) {
         <div className="composer">
           <input
             aria-label="Group message"
-            placeholder="Message neighbours or order groceries (e.g. 2 kg atta, 1 L milk)…"
+            placeholder="Message neighbours or order groceries (e.g. 2 kg atta, 3 kg sugar)…"
             maxLength={600}
             value={text}
             disabled={busy}
@@ -202,7 +255,7 @@ export function Chat({ room, send, add }: Props) {
             <Send />
           </button>
         </div>
-        <small>Everyone in this society can read messages. Matched grocery items are added to your order automatically.</small>
+        <small>Everyone in this society can read messages. Catalogue items and store requests are added automatically.</small>
       </form>
     </section>
   )
@@ -236,12 +289,18 @@ export function Receipt({ room, shop }: { room: Room; shop: () => void }) {
   const cart = room.members.find((m) => m.flat === room.flat)!.packs
   const goods = room.round.catalog ?? room.shop.products
   const { bill, saved: savings, rates } = compile(room.members, room.round.rates, goods)
+  const requests = (room.round.requests ?? []).filter((r) => r.flat === room.flat)
+  const confirmedOneTime = requests.filter((r) => r.status === 'confirmed' && r.productIndex === undefined)
+  const waiting = requests.filter((r) => r.status === 'unlisted')
+  const declined = requests.filter((r) => r.status === 'declined')
+  const extra = extraBill(requests, room.flat)
+  const total = bill(cart) + extra
   return (
     <section className="receipt panel">
       <small className="kicker">
         {room.store} · Flat {room.flat}
       </small>
-      {!sum(cart) ? (
+      {!sum(cart) && !confirmedOneTime.length && !waiting.length && !declined.length ? (
         <>
           <h2>No order yet</h2>
           {room.round.status === 'Open' && (
@@ -257,7 +316,9 @@ export function Receipt({ room, shop }: { room: Room; shop: () => void }) {
               ? 'Collected'
               : room.packed
                 ? 'Ready for collection'
-                : 'Order confirmed'}
+                : total > 0
+                  ? 'Order confirmed'
+                  : 'Waiting for store'}
           </h2>
           <p>
             <Check size={18} />{' '}
@@ -284,21 +345,64 @@ export function Receipt({ room, shop }: { room: Room; shop: () => void }) {
                 </div>
               ),
           )}
+          {confirmedOneTime.map((r) => (
+            <div className="line" key={r.id}>
+              <div>
+                {r.itemName} <span className="status-tag confirmed">Confirmed</span>
+                <small>
+                  {r.quantity} {r.unit} · Available at {money(r.unitPrice || 0)} per {r.unit}
+                </small>
+              </div>
+              <b>{money(Math.round(r.quantity * (r.unitPrice || 0)))}</b>
+            </div>
+          ))}
+          {!!waiting.length && (
+            <div className="waiting-group">
+              <h4>Waiting for store (excluded from total)</h4>
+              {waiting.map((r) => (
+                <div className="line" key={r.id}>
+                  <div>
+                    {r.itemName} <span className="status-tag unlisted">Unlisted</span>
+                    <small>
+                      {r.requestedQuantity} {r.requestedUnit} · Waiting for store to confirm
+                    </small>
+                  </div>
+                  <small>Pending</small>
+                </div>
+              ))}
+            </div>
+          )}
+          {!!declined.length && (
+            <div className="waiting-group">
+              <h4>Declined / Not available</h4>
+              {declined.map((r) => (
+                <div className="line" key={r.id}>
+                  <div>
+                    {r.itemName} <span className="status-tag declined">Declined</span>
+                    <small>
+                      {r.requestedQuantity} {r.requestedUnit} · {r.decisionNote || 'Not available'}
+                    </small>
+                  </div>
+                  <small>₹0</small>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="line">
-            Retail price<b>{money(bill(cart) + savings(cart))}</b>
+            Retail price<b>{money(total + savings(cart))}</b>
           </div>
           <div className="line">
             Your savings<b>{money(savings(cart))}</b>
           </div>
           <div className="line">
             {room.access ? 'Order total' : 'Total · Demo bill'}
-            <b>{money(bill(cart))}</b>
+            <b>{money(total)}</b>
           </div>
           {room.rehearsal ? (
             <small>Practice bill · Payments disabled</small>
-          ) : (
-            <Payment room={room} amount={bill(cart)} />
-          )}
+          ) : total > 0 ? (
+            <Payment room={room} amount={total} />
+          ) : null}
           <button className="btn secondary" onClick={() => window.print()}>
             <Printer /> Print bill
           </button>{' '}

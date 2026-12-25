@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { randomUUID } from "node:crypto";
-import { compile, type BuyingRound } from "../frontend/src/buying";
+import { compile, extraBill, type BuyingRound } from "../frontend/src/buying";
 
 export function credentials(path: string) {
   const env = {
@@ -20,9 +20,12 @@ export function credentials(path: string) {
 }
 export function paymentFor(round: BuyingRound, flat: string) {
   const order = round.orders?.find((o) => o.flat === flat);
-  if (round.status === "Open" || !order || !round.rates || !round.catalog)
+  const extra = extraBill(round.requests, flat);
+  if (round.status === "Open" || (!order && !extra) || !round.rates || !round.catalog)
     throw Error("A closed round and a confirmed order are required.");
-  const amount = compile([order], round.rates, round.catalog).bill(order.packs);
+  const amount =
+    (order ? compile([order], round.rates, round.catalog).bill(order.packs) : 0) +
+    extra;
   if (!Number.isSafeInteger(amount) || amount < 1) throw Error("Invalid bill.");
   return amount;
 }

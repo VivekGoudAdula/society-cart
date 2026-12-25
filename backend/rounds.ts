@@ -33,6 +33,17 @@ function close(s: State) {
   const { flats, rates } = compile(s.members, undefined, r.catalog);
   r.orders = flats.map(({ flat, packs }) => ({ flat, packs: [...packs] }));
   r.rates = rates;
+  if (r.requests?.length) {
+    const now = Date.now();
+    for (const req of r.requests) {
+      if (req.status === "unlisted") {
+        req.status = "declined";
+        req.decisionNote = "Store did not confirm in time";
+        req.decidedAt = now;
+        req.seen = false;
+      }
+    }
+  }
 }
 export function refresh(s: State) {
   if (!s.round) {

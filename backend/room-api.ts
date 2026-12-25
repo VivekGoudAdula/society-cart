@@ -1,7 +1,7 @@
 import { migrate, merchant } from "./store";
 import { initialShop, type Shop } from "../frontend/src/catalog";
 import { first, manage, refresh } from "./rounds";
-import type { BuyingRound } from "../frontend/src/buying";
+import type { BuyingRound, UnlistedRequest } from "../frontend/src/buying";
 import { randomUUID, randomBytes } from "node:crypto";
 import { sample, sum } from "../frontend/src/round";
 import { extract } from "./grocery";
@@ -154,6 +154,7 @@ export function roomApi(
     let master:Room|undefined;
     let masterCode='';
     let otherReserved:number[]=[];
+    let linkedRooms: { code: string; room: Room }[] = [];
     if (action === "create") {
       code = randomBytes(database ? 6 : 4)
         .toString("hex")
@@ -205,6 +206,7 @@ export function roomApi(
       master=room.storeCode ? await db.load(masterCode) : room;
       check(master && !master.storeCode && master.storeOwner===room.storeOwner,"Linked store is unavailable.");
       const linked=await db.linked(masterCode);
+      linkedRooms = linked;
       for(const entry of linked){
         if(!entry.room.sharedInventory){
           check(JSON.stringify(entry.room.shop)===JSON.stringify(master.shop),
@@ -270,6 +272,8 @@ export function roomApi(
         "read",
         "chat",
         "order",
+        "addUnlisted",
+        "acknowledgeRequests",
         "checkout",
         "verifyPayment",
         "extract",
@@ -281,6 +285,7 @@ export function roomApi(
         "checkBag",
         "pack",
         "closeRound",
+        "resolveUnlisted",
       ];
       const admin = [
         "plan",
@@ -297,7 +302,14 @@ export function roomApi(
         "linkStore",
       ];
       const role = accountRole;
-      const residentActions = ["order", "checkout", "verifyPayment", "extract"];
+      const residentActions = [
+        "order",
+        "addUnlisted",
+        "acknowledgeRequests",
+        "checkout",
+        "verifyPayment",
+        "extract",
+      ];
       check(
         !residentActions.includes(action) || role === "resident",
         "Access denied.",
@@ -317,7 +329,7 @@ export function roomApi(
         "The active round changed. Refresh and try again.",
       );
     }
-    if (action === "order" || action === "extract")
+    if (action === "order" || action === "extract" || action === "addUnlisted")
       check(room.shop.open, "The shop is paused.");
     if (action === "checkout" || action === "verifyPayment") {
       check(body.roundId === room.round.id, "Select the current round.");
@@ -344,7 +356,15 @@ export function roomApi(
         );
         limits.set(token, [...recent, Date.now()]);
       }
-      return extract(text, key || "", fetch, goods);
+      const availableStock = goods.map((g, i) =>
+        Math.max(
+          0,
+          g.stock -
+            (otherReserved[i] || 0) -
+            sum(room.members.filter((m) => m !== me).map((m) => m.packs[i] || 0)),
+        ),
+      );
+      return extract(text, key || "", fetch, goods, availableStock);
     }
     if (database && action === "linkStore") {
       const storeCode = clean(body.storeCode,12).toUpperCase();
@@ -384,6 +404,148 @@ export function roomApi(
       check(!room.members.some(m => m.flat === body.flat && m.coordinator), "Coordinator and store owner must be separate accounts.");
       for (const member of room.members)
         member.merchant = member.flat === body.flat;
+    } else if (action === "addUnlisted") {
+      check(!room.packed && room.round.status === "Open", "The round is closed.");
+      check(Array.isArray(body.items) && body.items.length > 0 && body.items.length <= 20, "Add at least one item.");
+      room.round.requests ??= [];
+      for (const raw of body.items) {
+        const itemName = clean(raw.itemName, 50);
+        const normalizedName = clean(raw.normalizedName, 50).toLowerCase();
+        const originalText = clean(raw.originalText, 120);
+        const unit = ["kg", "L", "pc"].includes(raw.unit) ? raw.unit : "pc";
+        const quantity = Number(raw.quantity);
+        const requestedQuantity = Number(raw.requestedQuantity);
+        const requestedUnit = clean(raw.requestedUnit, 16) || unit;
+        check(
+          itemName &&
+            normalizedName &&
+            originalText &&
+            Number.isFinite(quantity) &&
+            quantity > 0 &&
+            quantity <= 1000 &&
+            Number.isFinite(requestedQuantity) &&
+            requestedQuantity > 0,
+          "Check the requested item and quantity.",
+        );
+        room.round.requests.push({
+          id: randomUUID(),
+          flat: me.flat,
+          originalText,
+          itemName,
+          normalizedName,
+          quantity,
+          unit,
+          requestedQuantity,
+          requestedUnit,
+          status: "unlisted",
+        });
+      }
+    } else if (action === "acknowledgeRequests") {
+      for (const req of room.round.requests ?? []) {
+        if (req.flat === me.flat && req.status !== "unlisted") req.seen = true;
+      }
+    } else if (action === "resolveUnlisted") {
+      check(room.round.status === "Open", "Cannot resolve unlisted items after cut-off.");
+      const normalizedName = clean(body.normalizedName, 50).toLowerCase();
+      const unit = ["kg", "L", "pc"].includes(body.unit) ? body.unit : "";
+      const decision = clean(body.decision, 20);
+      check(
+        normalizedName && unit && ["catalogue", "source", "decline"].includes(decision),
+        "Invalid resolution request.",
+      );
+      const targetRooms = linkedRooms.length
+        ? [
+            ...(linkedRooms.some((e) => e.code === code) ? [] : [{ code, room }]),
+            ...linkedRooms,
+          ]
+        : [{ code, room }];
+      const matching = targetRooms.flatMap((entry) =>
+        (entry.room.round.requests ?? [])
+          .filter(
+            (r) =>
+              r.status === "unlisted" &&
+              r.normalizedName === normalizedName &&
+              r.unit === unit,
+          )
+          .map((r) => ({ entry, req: r })),
+      );
+      check(matching.length > 0, "No waiting requests found for this item.");
+      const now = Date.now();
+      if (decision === "catalogue") {
+        const productIndex = room.shop.products.length;
+        const p = body.product;
+        check(p && typeof p === "object", "Enter product details.");
+        const pack = Number(p.pack);
+        const retail = Number(p.retail);
+        const stock = Number(p.stock);
+        check(Number.isFinite(pack) && pack > 0 && Number.isSafeInteger(retail) && retail >= 1 && Number.isSafeInteger(stock) && stock >= 0, "Check price, pack size, and stock.");
+        const totalPacksNeeded = matching.reduce(
+          (sumPacks, { req }) => sumPacks + Math.max(1, Math.ceil(req.quantity / pack)),
+          0,
+        );
+        check(stock >= totalPacksNeeded, "Enter at least " + totalPacksNeeded + " packs in stock for waiting requests.");
+        merchant(room, {
+          action: "product",
+          index: productIndex,
+          revision: body.revision ?? room.shop.revision,
+          product: p,
+        });
+        const added = room.shop.products[productIndex];
+        const effectiveRate = added.steps.reduce(
+          (v, t) => (totalPacksNeeded >= t.min ? t.rate : v),
+          added.retail,
+        );
+        for (const entry of targetRooms) {
+          if (entry.code !== code) {
+            entry.room.shop = structuredClone(room.shop);
+            entry.room.members.forEach((m) => {
+              while (m.packs.length < room.shop.products.length) m.packs.push(0);
+            });
+          }
+        }
+        for (const { entry, req } of matching) {
+          const packsToAdd = Math.max(1, Math.ceil(req.quantity / added.pack));
+          const member = entry.room.members.find((m) => m.flat === req.flat);
+          if (member) member.packs[productIndex] = (member.packs[productIndex] || 0) + packsToAdd;
+          req.status = "confirmed";
+          req.productIndex = productIndex;
+          req.unitPrice = effectiveRate;
+          req.decisionNote = "Available at ₹" + effectiveRate + " per " + added.pack + " " + added.unit;
+          req.decidedAt = now;
+          req.seen = false;
+        }
+        for (const entry of targetRooms) {
+          if (entry.code !== code) {
+            entry.room.version++;
+            await persist(entry.code, entry.room);
+          }
+        }
+      } else if (decision === "source") {
+        const unitPrice = Number(body.unitPrice);
+        check(Number.isSafeInteger(unitPrice) && unitPrice >= 1 && unitPrice <= 100000, "Enter a valid whole-rupee price.");
+        for (const { entry, req } of matching) {
+          req.status = "confirmed";
+          req.unitPrice = unitPrice;
+          req.decisionNote = "Available at ₹" + unitPrice + " per " + req.unit;
+          req.decidedAt = now;
+          req.seen = false;
+          if (entry.code !== code) {
+            entry.room.version++;
+            await persist(entry.code, entry.room);
+          }
+        }
+      } else {
+        for (const { entry, req } of matching) {
+          req.status = "declined";
+          req.decisionNote = "Not available";
+          req.decidedAt = now;
+          req.seen = false;
+          if (entry.code !== code) {
+            entry.room.version++;
+            await persist(entry.code, entry.room);
+          }
+        }
+      }
     } else if (["profile", "product", "stock", "checkBag"].includes(action)) {
       const extra = {name:"",flat:"",token:"",packs:otherReserved};
       if(master && ["profile","product","stock"].includes(action))room.members.push(extra);
@@ -431,10 +593,13 @@ export function roomApi(
     if (action !== "read") {
       room.version++;
       await persist(code, room, action === "create");
-      if(master && master!==room && ["linkStore","order","product","stock","profile","pack","newRound","removeMember"].includes(action)){
-        if(["product","stock","profile","pack"].includes(action)){
+      if(master && master!==room && ["linkStore","order","product","stock","profile","pack","newRound","removeMember","resolveUnlisted"].includes(action)){
+        if(["product","stock","profile","pack","resolveUnlisted"].includes(action)){
           master.shop=structuredClone(room.shop);
           master.store=room.store;
+          master.members.forEach((m) => {
+            while (m.packs.length < room.shop.products.length) m.packs.push(0);
+          });
         }
         master.version++;
         await persist(masterCode,master);
@@ -466,6 +631,8 @@ export function roomApi(
         round.orders = round.orders?.filter((o) => o.flat === mine);
         round.collected = round.collected.filter((f) => f === mine);
         round.prepared = round.prepared?.filter((f) => f === mine);
+        if (round.requests)
+          round.requests = round.requests.filter((r) => r.flat === mine);
         if (round.payments)
           round.payments = Object.fromEntries(
             Object.entries(round.payments).filter(([f]) => f === mine),
@@ -477,6 +644,14 @@ export function roomApi(
       ...visible,
       otherReserved,
       sharedVersion:master?.version,
+      linkedRequests:
+        database && accountRole === "merchant" && linkedRooms.length
+          ? linkedRooms.map((entry) => ({
+              code: entry.code,
+              name: entry.room.name,
+              requests: entry.room.round.requests ?? [],
+            }))
+          : undefined,
       access,
       memberCount: room.members.length,
       orderingCount: room.members.filter((m) => sum(m.packs)).length,
@@ -507,7 +682,7 @@ export function roomApi(
         check(payload.length < 5000, "Request too large.");
       }
       const body=JSON.parse(payload);
-      const atomic=["linkStore","order","product","stock","profile","pack","newRound","removeMember"].includes(body.action);
+      const atomic=["linkStore","order","addUnlisted","resolveUnlisted","product","stock","profile","pack","newRound","removeMember"].includes(body.action);
       const data = atomic && db.transaction
         ? await db.transaction(()=>handle(body,account,accountRole))
         : await handle(body, account, accountRole);

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, ClipboardList, Clock3, Download, Link, Users } from 'lucide-react'
 import type { Room, RequestData } from './community'
-import { compile, when } from './buying'
+import { compile, extraBill, when } from './buying'
 import { money, sum } from './round'
 
 type Props = { room: Room; send: (body: RequestData) => Promise<boolean> }
@@ -11,6 +11,9 @@ export default function SimpleCoordinator({ room, send }: Props) {
   const round = room.round
   const goods = round.catalog ?? room.shop.products
   const { counts, flats, bill, products, rates } = compile(round.orders ?? room.members, round.rates, goods)
+  const requests = round.requests ?? []
+  const pendingRequests = requests.filter((r) => r.status === 'unlisted')
+  const allDeliveryFlats = [...new Set([...flats.map((f) => f.flat), ...requests.filter((r) => r.status === 'confirmed' || r.status === 'unlisted').map((r) => r.flat)])].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
   const run = async (body: RequestData) => { setBusy(true); await send(body); setBusy(false) }
   const link = location.origin + location.pathname + '#join/' + room.code
   const csv = 'data:text/csv;charset=utf-8,' + encodeURIComponent([
@@ -37,9 +40,27 @@ export default function SimpleCoordinator({ room, send }: Props) {
       {round.status === 'Open' && <form className="simple-form" onSubmit={(event) => { event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget)); run({ action: 'editRound', ...data, deadline: new Date(String(data.deadline)).getTime() }) }}><label>Cut-off<input name="deadline" type="datetime-local" defaultValue={new Date(round.deadline - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} /></label><button className="btn" disabled={busy}>Save cut-off</button></form>}
       <h3>Master list by category</h3>
       {products.map((index) => <div className="line" key={goods[index].name}><span>{goods[index].category} · {goods[index].name}</span><b>{counts[index]} packs</b></div>)}
+      {!!pendingRequests.length && (
+        <div className="waiting-group">
+          <h3>Pending store confirmation</h3>
+          {pendingRequests.map((r) => (
+            <div className="line" key={r.id}>
+              <span>{r.itemName} <span className="status-tag unlisted">Pending store</span><small>Flat {r.flat} · {r.requestedQuantity} {r.requestedUnit}</small></span>
+              <small>{r.quantity} {r.unit}</small>
+            </div>
+          ))}
+        </div>
+      )}
       <h3>Flat-wise delivery list</h3>
-      {flats.map((flat) => <div className="line" key={flat.flat}><span>{flat.flat}</span><span>{flat.packs.map((count, index) => count ? count + ' × ' + goods[index].name : '').filter(Boolean).join(', ')}</span></div>)}
-      {round.status === 'Open' && <button className="btn" disabled={!flats.length || busy} onClick={() => run({ action: 'closeRound' })}>Compile</button>}
+      {allDeliveryFlats.map((flatName) => {
+        const flatOrder = flats.find((f) => f.flat === flatName)
+        const catLines = flatOrder ? flatOrder.packs.map((count, index) => count ? count + ' × ' + goods[index].name : '').filter(Boolean) : []
+        const oneTimeLines = requests.filter((r) => r.flat === flatName && r.status === 'confirmed' && r.productIndex === undefined).map((r) => `${r.quantity} ${r.unit} ${r.itemName} (${money(r.unitPrice || 0)}/${r.unit})`)
+        const pendingLines = requests.filter((r) => r.flat === flatName && r.status === 'unlisted').map((r) => `Pending store: ${r.requestedQuantity} ${r.requestedUnit} ${r.itemName}`)
+        const declinedLines = requests.filter((r) => r.flat === flatName && r.status === 'declined').map((r) => `Not available: ${r.itemName}`)
+        return <div className="line" key={flatName}><span><strong>{flatName}</strong></span><span>{[...catLines, ...oneTimeLines, ...pendingLines, ...declinedLines].join(', ')}</span></div>
+      })}
+      {round.status === 'Open' && <button className="btn" disabled={(!flats.length && !pendingRequests.length) || busy} onClick={() => run({ action: 'closeRound' })}>Compile</button>}
     </section>}
     {page === 'members' && <section className="panel simple-list">
       <div className="section-head"><div><small>Members</small><h2>{room.memberCount} residents</h2></div><button onClick={() => navigator.clipboard.writeText(link)}><Link size={16} /> Copy invite</button></div>
@@ -49,7 +70,7 @@ export default function SimpleCoordinator({ room, send }: Props) {
       {room.members.filter((member) => member.flat !== '*').map((member) => <div className="member-row" key={member.flat}><span>{member.name} · {member.flat}</span><small>{member.merchant ? 'Store owner' : member.approved === false ? 'Awaiting approval' : 'Approved'}</small>{member.approved === false && <button disabled={busy} onClick={() => run({ action: 'approveMember', flat: member.flat })}>Approve</button>}{member.flat !== room.flat && <button disabled={busy} className="danger-link" onClick={() => run({ action: 'removeMember', flat: member.flat })}>Remove</button>}</div>)}
     </section>}
     {page === 'delivery' && <section className="panel simple-list"><small>Delivery and payments</small><h2>Flat status</h2>
-      {flats.map((flat) => { const paid = round.payments?.[flat.flat] === 'Paid'; const delivered = round.collected.includes(flat.flat); return <div className="delivery-row" key={flat.flat}><strong>{flat.flat}</strong><span>{money(bill(flat.packs))}</span><button disabled={busy} onClick={() => run({ action: 'markPaid', flat: flat.flat, paid: !paid })}>{paid ? 'Paid' : 'Mark paid'}</button><button disabled={busy} onClick={() => run({ action: 'collect', flat: flat.flat, done: !delivered })}>{delivered ? 'Delivered' : 'Mark delivered'}</button></div> })}
+      {flats.map((flat) => { const paid = round.payments?.[flat.flat] === 'Paid'; const delivered = round.collected.includes(flat.flat); const total = bill(flat.packs) + extraBill(requests, flat.flat); return <div className="delivery-row" key={flat.flat}><strong>{flat.flat}</strong><span>{money(total)}</span><button disabled={busy} onClick={() => run({ action: 'markPaid', flat: flat.flat, paid: !paid })}>{paid ? 'Paid' : 'Mark paid'}</button><button disabled={busy} onClick={() => run({ action: 'collect', flat: flat.flat, done: !delivered })}>{delivered ? 'Delivered' : 'Mark delivered'}</button></div> })}
       {!flats.length && <p>No confirmed orders yet.</p>}
     </section>}
   </section>
