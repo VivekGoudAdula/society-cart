@@ -34,7 +34,7 @@ export default function SimpleCoordinator({ room, send }: Props) {
       <button aria-pressed={page === 'delivery'} onClick={() => setPage('delivery')}><Check size={17} /> Delivery</button>
     </nav>
     {page === 'home' && <div className="simple-grid">
-      <section className="panel simple-hero"><small>Current round</small><h2>{round.status === 'Open' ? 'Open until ' + when(round.deadline) : round.status}</h2><p>{room.orderingCount} flats have ordered{round.status === 'Closed' && hasActivePayment ? ' · Payment started (prices locked)' : ''}</p><div className="inline-actions">
+      <section className="panel simple-hero"><small>Current round</small><h2>{round.status === 'Open' ? 'Open until ' + when(round.deadline) : round.status}</h2><p>{room.orderingCount} flats have ordered{round.status === 'Closed' && hasActivePayment ? ' · Payment started (prices locked)' : round.status === 'Packed' && !allDelivered ? ' · Mark deliveries to finish and start a new round' : ''}</p><div className="inline-actions">
         {round.status === 'Open' && (
           <>
             <button className="btn" disabled={!flats.length || busy} onClick={() => run({ action: 'closeRound' })}>Compile round</button>
@@ -49,8 +49,12 @@ export default function SimpleCoordinator({ room, send }: Props) {
         )}
         {round.status === 'Packed' && (
           <>
-            <button className="btn secondary" onClick={() => setPage('delivery')}>Track delivery</button>
-            <button className="btn" disabled={!allDelivered || busy} onClick={() => run({ action: 'finish' })}>Complete round</button>
+            <button className={allDelivered ? 'btn secondary' : 'btn'} onClick={() => setPage('delivery')}>
+              {allDelivered ? 'View delivery' : 'Mark deliveries'}
+            </button>
+            {allDelivered && (
+              <button className="btn" disabled={busy} onClick={() => run({ action: 'finish' })}>Complete round</button>
+            )}
           </>
         )}
         {round.status === 'Completed' && (
@@ -97,6 +101,16 @@ export default function SimpleCoordinator({ room, send }: Props) {
     {page === 'delivery' && <section className="panel simple-list"><small>Delivery and payments</small><h2>Flat status</h2>
       {flats.map((flat) => { const paid = round.payments?.[flat.flat] === 'Paid'; const delivered = round.collected.includes(flat.flat); const total = bill(flat.packs) + extraBill(requests, flat.flat); return <div className="delivery-row" key={flat.flat}><strong>{flat.flat}</strong><span>{money(total)}</span><button disabled={busy} onClick={() => run({ action: 'markPaid', flat: flat.flat, paid: !paid })}>{paid ? 'Paid' : 'Mark paid'}</button><button disabled={busy} onClick={() => run({ action: 'collect', flat: flat.flat, done: !delivered })}>{delivered ? 'Delivered' : 'Mark delivered'}</button></div> })}
       {!flats.length && <p>No confirmed orders yet.</p>}
+      {round.status === 'Packed' && allDelivered && (
+        <div className="inline-actions">
+          <button className="btn" disabled={busy} onClick={() => run({ action: 'finish' })}>Complete round</button>
+        </div>
+      )}
+      {round.status === 'Completed' && (
+        <div className="inline-actions">
+          <button className="btn" disabled={busy} onClick={() => run({ action: 'newRound', title: 'Weekly essentials', pickup: round.pickup, deadline: Date.now() + 86400000 })}>Start new round</button>
+        </div>
+      )}
     </section>}
   </section>
 }
