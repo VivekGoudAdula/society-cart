@@ -265,6 +265,19 @@ header {
   flex: none;
   mix-blend-mode: multiply;
 }
+.art.custom-product {
+  background: #eaf5dc;
+  color: var(--green);
+  display: inline-grid;
+  place-items: center;
+  border-radius: 14px;
+  mix-blend-mode: normal;
+}
+.custom-product svg {
+  width: 54%;
+  height: 54%;
+  margin: 0;
+}
 .avatar {
   border-radius: 50%;
 }

@@ -428,18 +428,38 @@ export function roomApi(
             requestedQuantity > 0,
           "Check the requested item and quantity.",
         );
-        room.round.requests.push({
-          id: randomUUID(),
-          flat: me.flat,
-          originalText,
-          itemName,
-          normalizedName,
-          quantity,
-          unit,
-          requestedQuantity,
-          requestedUnit,
-          status: "unlisted",
-        });
+        const existingReq = room.round.requests.find(
+          (r) =>
+            r.flat === me.flat &&
+            r.status === "unlisted" &&
+            r.normalizedName === normalizedName &&
+            r.unit === unit,
+        );
+        if (existingReq) {
+          existingReq.quantity = Number((existingReq.quantity + quantity).toFixed(3));
+          if (existingReq.requestedUnit === requestedUnit) {
+            existingReq.requestedQuantity = Number(
+              (existingReq.requestedQuantity + requestedQuantity).toFixed(3),
+            );
+          } else {
+            existingReq.requestedQuantity = existingReq.quantity;
+            existingReq.requestedUnit = unit;
+          }
+          existingReq.originalText = originalText;
+        } else {
+          room.round.requests.push({
+            id: randomUUID(),
+            flat: me.flat,
+            originalText,
+            itemName,
+            normalizedName,
+            quantity,
+            unit,
+            requestedQuantity,
+            requestedUnit,
+            status: "unlisted",
+          });
+        }
       }
     } else if (action === "acknowledgeRequests") {
       for (const req of room.round.requests ?? []) {
@@ -455,10 +475,7 @@ export function roomApi(
         "Invalid resolution request.",
       );
       const targetRooms = linkedRooms.length
-        ? [
-            ...(linkedRooms.some((e) => e.code === code) ? [] : [{ code, room }]),
-            ...linkedRooms,
-          ]
+        ? [{ code, room }, ...linkedRooms.filter((e) => e.code !== code)]
         : [{ code, room }];
       const matching = targetRooms.flatMap((entry) =>
         (entry.room.round.requests ?? [])
@@ -472,6 +489,7 @@ export function roomApi(
       );
       check(matching.length > 0, "No waiting requests found for this item.");
       const now = Date.now();
+      const dirtyEntries = new Map<string, Room>();
       if (decision === "catalogue") {
         const productIndex = room.shop.products.length;
         const p = body.product;
@@ -502,6 +520,7 @@ export function roomApi(
             entry.room.members.forEach((m) => {
               while (m.packs.length < room.shop.products.length) m.packs.push(0);
             });
+            dirtyEntries.set(entry.code, entry.room);
           }
         }
         for (const { entry, req } of matching) {
@@ -514,12 +533,7 @@ export function roomApi(
           req.decisionNote = "Available at ₹" + effectiveRate + " per " + added.pack + " " + added.unit;
           req.decidedAt = now;
           req.seen = false;
-        }
-        for (const entry of targetRooms) {
-          if (entry.code !== code) {
-            entry.room.version++;
-            await persist(entry.code, entry.room);
-          }
+          if (entry.code !== code) dirtyEntries.set(entry.code, entry.room);
         }
       } else if (decision === "source") {
         const unitPrice = Number(body.unitPrice);
@@ -530,10 +544,7 @@ export function roomApi(
           req.decisionNote = "Available at ₹" + unitPrice + " per " + req.unit;
           req.decidedAt = now;
           req.seen = false;
-          if (entry.code !== code) {
-            entry.room.version++;
-            await persist(entry.code, entry.room);
-          }
+          if (entry.code !== code) dirtyEntries.set(entry.code, entry.room);
         }
       } else {
         for (const { entry, req } of matching) {
@@ -541,12 +552,16 @@ export function roomApi(
           req.decisionNote = "Not available";
           req.decidedAt = now;
           req.seen = false;
-          if (entry.code !== code) {
-            entry.room.version++;
-            await persist(entry.code, entry.room);
-          }
+          if (entry.code !== code) dirtyEntries.set(entry.code, entry.room);
         }
       }
+      for (const [entryCode, entryRoom] of dirtyEntries) {
+        entryRoom.version++;
+        await persist(entryCode, entryRoom);
+      }
+      linkedRooms = linkedRooms.map((e) =>
+        e.code === code ? { code, room } : { code: e.code, room: dirtyEntries.get(e.code) ?? e.room },
+      );
     } else if (action === "seedCatalogue") {
       check(body.revision === room.shop.revision, "The store changed. Refresh and retry.");
       const existing = new Set(room.shop.products.map((p) => p.name.toLowerCase()));
@@ -560,12 +575,38 @@ export function roomApi(
       }
       if (addedCount > 0) {
         room.shop.revision++;
-        for (const entry of linkedRooms) {
+        const targetRooms = linkedRooms.length
+          ? [{ code, room }, ...linkedRooms.filter((e) => e.code !== code)]
+          : [{ code, room }];
+        const now = Date.now();
+        for (const entry of targetRooms) {
           if (entry.code !== code) {
             entry.room.shop = structuredClone(room.shop);
             entry.room.members.forEach((m) => {
               while (m.packs.length < room.shop.products.length) m.packs.push(0);
             });
+          }
+          if (entry.room.round.status === "Open") {
+            for (const req of entry.room.round.requests ?? []) {
+              if (req.status !== "unlisted") continue;
+              const matchIdx = room.shop.products.findIndex((p) => {
+                const terms = [p.name.toLowerCase(), ...p.words.split("|").map((w) => w.trim().toLowerCase())];
+                return p.active && terms.includes(req.normalizedName);
+              });
+              if (matchIdx < 0) continue;
+              const added = room.shop.products[matchIdx];
+              const packsToAdd = Math.max(1, Math.ceil(req.quantity / added.pack));
+              const member = entry.room.members.find((m) => m.flat === req.flat);
+              if (member) member.packs[matchIdx] = (member.packs[matchIdx] || 0) + packsToAdd;
+              req.status = "confirmed";
+              req.productIndex = matchIdx;
+              req.unitPrice = added.retail;
+              req.decisionNote = "Available at ₹" + added.retail + " per " + added.pack + " " + added.unit;
+              req.decidedAt = now;
+              req.seen = false;
+            }
+          }
+          if (entry.code !== code) {
             entry.room.version++;
             await persist(entry.code, entry.room);
           }
@@ -575,6 +616,27 @@ export function roomApi(
       const extra = {name:"",flat:"",token:"",packs:otherReserved};
       if(master && ["profile","product","stock"].includes(action))room.members.push(extra);
       try { merchant(room, body); } finally { if(room.members.at(-1)===extra)room.members.pop(); }
+      if (action === "product" && room.round.status === "Open") {
+        const idx = body.index;
+        const added = room.shop.products[idx];
+        if (added?.active) {
+          const terms = [added.name.toLowerCase(), ...added.words.split("|").map((w) => w.trim().toLowerCase())];
+          const now = Date.now();
+          for (const req of room.round.requests ?? []) {
+            if (req.status === "unlisted" && terms.includes(req.normalizedName)) {
+              const packsToAdd = Math.max(1, Math.ceil(req.quantity / added.pack));
+              const member = room.members.find((m) => m.flat === req.flat);
+              if (member) member.packs[idx] = (member.packs[idx] || 0) + packsToAdd;
+              req.status = "confirmed";
+              req.productIndex = idx;
+              req.unitPrice = added.retail;
+              req.decisionNote = "Available at ₹" + added.retail + " per " + added.pack + " " + added.unit;
+              req.decidedAt = now;
+              req.seen = false;
+            }
+          }
+        }
+      }
     }
     else if (action === "chat") {
       const text = clean(body.text, 600);

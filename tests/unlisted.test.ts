@@ -285,3 +285,101 @@ test("full kirana catalogue seeds 38 items and broad dal returns all dal candida
   assert.equal(onions.items[0].packs, 2);
   assert.equal(onions.items[0].issue, "");
 });
+
+test("linked store workspace resolves unlisted items with fresh db.linked copies", async (t) => {
+  const { roomApi } = await import("../backend/room-api");
+  const { first } = await import("../backend/rounds");
+  const { initialShop } = await import("../frontend/src/catalog");
+  const storeData = new Map<string, ReturnType<typeof structuredClone>>();
+  const storeRoom = {
+    storeOwner: "merch-1",
+    shop: initialShop(),
+    round: first(),
+    history: [],
+    name: "Ramesh Kirana",
+    store: "Ramesh Kirana",
+    version: 1,
+    packed: false,
+    members: [{ name: "Ramesh", flat: "STORE", token: "t-store", packs: initialShop().products.map(() => 0), account: "merch-1", merchant: true, approved: true }],
+    messages: [],
+  };
+  const socRoom = {
+    storeOwner: "merch-1",
+    storeCode: "STORE1",
+    sharedInventory: true,
+    shop: initialShop(),
+    round: {
+      ...first(),
+      requests: [
+        {
+          id: "req-1",
+          flat: "101",
+          originalText: "3 kg sugar",
+          itemName: "Sugar",
+          normalizedName: "sugar",
+          quantity: 3,
+          unit: "kg" as const,
+          requestedQuantity: 3,
+          requestedUnit: "kg",
+          status: "unlisted" as const,
+        },
+      ],
+    },
+    history: [],
+    name: "Prernas's",
+    store: "Ramesh Kirana",
+    version: 1,
+    packed: false,
+    members: [
+      { name: "Rani", flat: "101", token: "t-101", packs: initialShop().products.map(() => 0), account: "res-1", approved: true },
+      { name: "Ramesh", flat: "STORE", token: "t-store", packs: initialShop().products.map(() => 0), account: "merch-1", merchant: true, approved: true },
+    ],
+    messages: [],
+  };
+  storeData.set("STORE1", storeRoom);
+  storeData.set("SOC1", socRoom);
+
+  const api = roomApi(":memory:", {
+    async load(code) {
+      const r = storeData.get(code);
+      return r ? structuredClone(r) : undefined;
+    },
+    async linked(code) {
+      return [...storeData.entries()]
+        .filter(([, r]) => r.storeCode === code)
+        .map(([c, r]) => ({ code: c, room: structuredClone(r) }));
+    },
+    async transaction(fn) {
+      return fn();
+    },
+    async save(code, room) {
+      storeData.set(code, structuredClone(room));
+      return true;
+    },
+  });
+
+  const server = createServer((req, res) => api(req, res, "merch-1", "merchant"));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const addr = server.address();
+  assert.ok(addr && typeof addr === "object");
+
+  const res = await fetch("http://127.0.0.1:" + addr.port, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "resolveUnlisted",
+      code: "SOC1",
+      roundId: 1,
+      decision: "source",
+      normalizedName: "sugar",
+      unit: "kg",
+      unitPrice: 52,
+    }),
+  });
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.round.requests[0].status, "confirmed");
+  assert.equal(data.round.requests[0].unitPrice, 52);
+  assert.equal((storeData.get("SOC1") as typeof socRoom).round.requests[0].status, "confirmed");
+});
