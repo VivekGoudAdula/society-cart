@@ -148,7 +148,7 @@ function App({ profiles }: { profiles?: Profile[] }) {
         <Studio
           key={room.token + role.id + room.round.id + room.access?.join(',')}
           room={room}
-          role={room.access && !room.access.includes(role.id) ? 'resident' : role.id}
+          role={room.access && !room.access.includes(role.id) ? room.access[0] : role.id}
           cart={cart}
           packed={room.packed}
           send={send}

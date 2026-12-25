@@ -261,13 +261,19 @@ export function roomApi(
         "removeMember",
         "approveMember",
       ];
+      const role = me.coordinator ? "coordinator" : me.merchant ? "merchant" : "resident";
+      const residentActions = ["order", "checkout", "verifyPayment", "extract"];
       check(
-        shared.includes(action) ||
-          (me.merchant && store.includes(action)) ||
-          (me.coordinator && admin.includes(action)),
+        room.rehearsal || !residentActions.includes(action) || role === "resident",
         "Access denied.",
       );
-      if (me.approved === false && !["read", "approveMember"].includes(action))
+      check(
+        shared.includes(action) ||
+          ((room.rehearsal ? me.merchant : role === "merchant") && store.includes(action)) ||
+          ((room.rehearsal ? me.coordinator : role === "coordinator") && admin.includes(action)),
+        "Access denied.",
+      );
+      if (me.approved === false && !["join", "read"].includes(action))
         check(false, "Waiting for coordinator approval.");
     }
     if (!["join", "create", "chat", "read", "extract"].includes(action)) {
@@ -323,6 +329,7 @@ export function roomApi(
         body.flat === "" || room.members.some((m) => m.flat === body.flat),
         "Choose a member.",
       );
+      check(!room.members.some(m => m.flat === body.flat && m.coordinator), "Coordinator and store owner must be separate accounts.");
       for (const member of room.members)
         member.merchant = member.flat === body.flat;
     } else if (["profile", "product", "stock", "checkBag"].includes(action))
@@ -371,11 +378,8 @@ export function roomApi(
       await persist(code, room, action === "create");
     }
     const access = database
-      ? [
-          "resident",
-          ...(me.coordinator ? ["coordinator"] : []),
-          ...(me.merchant ? ["merchant"] : []),
-        ]
+      ? room.rehearsal ? ["resident", "coordinator", "merchant"] :
+        [me.coordinator ? "coordinator" : me.merchant ? "merchant" : "resident"]
       : undefined;
     const members = room.members.map(({ name, flat, packs, merchant, approved }) => ({
       name,

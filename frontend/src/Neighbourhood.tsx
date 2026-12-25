@@ -34,7 +34,7 @@ export function Chat({ room, send, add }: Props) {
           </small>
         </div>
       </div>
-      <div className="log" ref={log} role="log" aria-label="Group messages">
+      <div className="log" ref={log} role="log" aria-label="Group messages" tabIndex={0}>
         {!room.messages.length && (
           <p>Start the conversation. Invite neighbours to share their grocery lists.</p>
         )}
@@ -66,6 +66,7 @@ export function Chat({ room, send, add }: Props) {
           </div>
         ))}
       </div>
+      {reply && <p className="ai-chat-reply" role="status"><b>Society Cart</b> · {reply}</p>}
       <form
         onSubmit={async (e) => {
           e.preventDefault()
@@ -101,7 +102,6 @@ export function Chat({ room, send, add }: Props) {
         </div>
         <small>Everyone in this society can read your messages. Use Shop for private lists.</small>
       </form>
-      {reply && <p className="ai-chat-reply" role="status"><b>Society Cart</b> · {reply}</p>}
     </section>
   )
 }

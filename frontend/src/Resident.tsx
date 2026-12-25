@@ -19,6 +19,9 @@ export default function Resident({ room, cart, send }: Props) {
   const paid = current.payments?.[room.flat] === 'Paid'
   const editing = current.status === 'Open'
   useEffect(() => {
+    if (page === 'chat') document.querySelector('.resident-workspace .simple-nav')?.scrollIntoView({ block: 'start' })
+  }, [page])
+  useEffect(() => {
     setDraft(cart)
   }, [room.round.id, cart.join(',')])
   const updateOrder = async () => {
