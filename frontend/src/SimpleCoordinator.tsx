@@ -14,6 +14,8 @@ export default function SimpleCoordinator({ room, send }: Props) {
   const requests = round.requests ?? []
   const pendingRequests = requests.filter((r) => r.status === 'unlisted')
   const pendingApprovals = room.members.filter((m) => m.flat !== '*' && m.approved === false).length
+  const hasActivePayment = Object.values(round.payments ?? {}).some((s) => s !== 'Expired')
+  const allDelivered = flats.length > 0 && flats.every((f) => round.collected.includes(f.flat))
   const allDeliveryFlats = [...new Set([...flats.map((f) => f.flat), ...requests.filter((r) => r.status === 'confirmed' || r.status === 'unlisted').map((r) => r.flat)])].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
   const run = async (body: RequestData) => { setBusy(true); await send(body); setBusy(false) }
   const link = location.origin + location.pathname + '#join/' + room.code
@@ -32,9 +34,28 @@ export default function SimpleCoordinator({ room, send }: Props) {
       <button aria-pressed={page === 'delivery'} onClick={() => setPage('delivery')}><Check size={17} /> Delivery</button>
     </nav>
     {page === 'home' && <div className="simple-grid">
-      <section className="panel simple-hero"><small>Current round</small><h2>{round.status === 'Open' ? 'Open until ' + when(round.deadline) : round.status}</h2><p>{room.orderingCount} flats have ordered</p><div className="inline-actions">
-        {round.status === 'Open' ? <button className="btn" disabled={!flats.length || busy} onClick={() => run({ action: 'closeRound' })}>Compile round</button> : <button className="btn" disabled={busy} onClick={() => run({ action: 'reopen', title: round.title, pickup: round.pickup, deadline: round.deadline })}>Reopen round</button>}
-        <button className="btn secondary" onClick={() => setPage('round')}>Set cut-off</button>
+      <section className="panel simple-hero"><small>Current round</small><h2>{round.status === 'Open' ? 'Open until ' + when(round.deadline) : round.status}</h2><p>{room.orderingCount} flats have ordered{round.status === 'Closed' && hasActivePayment ? ' · Payment started (prices locked)' : ''}</p><div className="inline-actions">
+        {round.status === 'Open' && (
+          <>
+            <button className="btn" disabled={!flats.length || busy} onClick={() => run({ action: 'closeRound' })}>Compile round</button>
+            <button className="btn secondary" onClick={() => setPage('round')}>Set cut-off</button>
+          </>
+        )}
+        {round.status === 'Closed' && !round.collected.length && !hasActivePayment && (
+          <button className="btn" disabled={busy} onClick={() => run({ action: 'reopen', title: round.title, pickup: round.pickup, deadline: Math.max(round.deadline, Date.now() + 86400000) })}>Reopen round</button>
+        )}
+        {round.status === 'Closed' && hasActivePayment && (
+          <button className="btn" onClick={() => setPage('delivery')}>Track delivery</button>
+        )}
+        {round.status === 'Packed' && (
+          <>
+            <button className="btn secondary" onClick={() => setPage('delivery')}>Track delivery</button>
+            <button className="btn" disabled={!allDelivered || busy} onClick={() => run({ action: 'finish' })}>Complete round</button>
+          </>
+        )}
+        {round.status === 'Completed' && (
+          <button className="btn" disabled={busy} onClick={() => run({ action: 'newRound', title: 'Weekly essentials', pickup: round.pickup, deadline: Date.now() + 86400000 })}>Start new round</button>
+        )}
       </div></section>
       <section className="panel simple-stat"><small>Flats ordered</small><h3>{flats.length}</h3></section>
       <section className="panel simple-stat"><small>Items requested</small><h3>{sum(counts)} packs</h3></section>

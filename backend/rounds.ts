@@ -108,7 +108,7 @@ export function manage(s: State, b: any) {
       close(s);
       break;
     case "reopen":
-      ensure(!Object.values(r.payments??{}).some(s=>s!=='Expired'),'A sandbox checkout is active or paid. Prices must stay locked.')
+      ensure(!Object.values(r.payments??{}).some(s=>s!=='Expired'),'Cannot reopen after a resident has started or completed payment.')
       ensure(
         r.status === "Closed" && !r.collected.length,
         "Only an unpacked round can reopen.",
