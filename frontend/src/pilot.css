@@ -272,56 +272,59 @@
   padding-block: 24px 18px;
 }
 .studio-title h2 { letter-spacing: -.045em; }
-.chat-hub {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-.chat-hub.has-assistant {
-  grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.9fr);
-}
-.chat-hub .conversation {
+.conversation {
   max-width: none;
   width: 100%;
   margin: 0;
   border-radius: 22px;
-  height: clamp(460px, calc(100dvh - 260px), 680px);
+  height: clamp(500px, calc(100dvh - 250px), 740px);
   display: flex;
   flex-direction: column;
 }
-.chat-hub .conversation > .line,
-.chat-hub .conversation > form {
+.conversation > .line,
+.conversation > form {
   flex: 0 0 auto;
 }
-.chat-hub .conversation .log {
+.conversation .log {
   height: auto;
   flex: 1 1 auto;
   min-height: 180px;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
-.chat-hub .conversation .ai-chat-reply {
+.conversation .ai-chat-reply {
   flex: 0 0 auto;
-  overflow: auto;
-  max-height: 88px;
-  margin: 12px 20px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 24px 0;
 }
-.chat-hub > .ai {
-  width: 100%;
-  margin: 0;
-  border-radius: 22px;
-  max-height: none;
-  overflow: visible;
+.reply-actions {
+  display: flex;
+  gap: 12px;
+  flex: none;
 }
-.chat-hub > .ai textarea {
-  min-height: 96px;
+.reply-actions button {
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-
-@media (max-width: 1020px) {
-  .chat-hub.has-assistant {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.inline-assistant {
+  flex: 0 1 auto;
+  overflow-y: auto;
+  max-height: 290px;
+  margin: 12px 24px 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.inline-assistant .ai {
+  border: 0;
+  box-shadow: none;
+  padding: 16px;
 }
 
 @media (max-width: 760px) {
@@ -344,11 +347,14 @@
     padding: 8px 11px;
   }
   .studio-title { padding-block: 18px 14px; }
-  .chat-hub .conversation {
+  .conversation {
     border-radius: 16px;
     height: min(500px, max(270px, calc(100dvh - 260px)));
   }
-  .chat-hub > .ai { border-radius: 16px; }
+  .conversation .ai-chat-reply,
+  .inline-assistant {
+    margin-inline: 14px;
+  }
 }
 
 .simple-workspace { margin: 8px 0 40px; }

@@ -33,12 +33,19 @@ const questions = {
     'Doosra item chunein ya skip karein.',
   ],
 }
-type Props = { room: Room; initial: string; limits: number[]; apply: (counts: number[]) => void }
-export default function Assistant({ room, initial, limits, apply }: Props) {
+type Props = {
+  room: Room
+  initial: string
+  initialResult?: Extraction
+  limits: number[]
+  apply: (counts: number[]) => void | Promise<void>
+  onDismiss?: () => void
+}
+export default function Assistant({ room, initial, initialResult, limits, apply, onDismiss }: Props) {
   const { goods, size } = catalogue(room.shop.products)
   const [text, type] = useState(initial)
   const [loading, wait] = useState(false)
-  const [result, set] = useState<Extraction>()
+  const [result, set] = useState<Extraction | undefined>(initialResult)
   const [note, notify] = useState('')
   const form = useRef<HTMLFormElement>(null)
   useEffect(() => {
@@ -84,7 +91,11 @@ export default function Assistant({ room, initial, limits, apply }: Props) {
   function change(i: number, m?: Match) {
     if (!result) return
     const items = rows.flatMap((row, j) => (j !== i ? [row] : m ? [m] : []))
-    set(items.length ? { ...result, items } : undefined)
+    if (items.length) set({ ...result, items })
+    else {
+      set(undefined)
+      onDismiss?.()
+    }
   }
   return (
     <form
@@ -256,18 +267,19 @@ export default function Assistant({ room, initial, limits, apply }: Props) {
             </p>
           )}
           <div className="review-actions">
-            <button type="button" onClick={() => set(undefined)}>
-              Edit message
+            <button type="button" onClick={() => { set(undefined); onDismiss?.() }}>
+              {onDismiss ? 'Cancel' : 'Edit message'}
             </button>
             <button
               type="button"
               className="btn"
               disabled={!counts || over >= 0}
-              onClick={() => {
+              onClick={async () => {
                 if (counts && over < 0) {
-                  apply(counts)
+                  await apply(counts)
                   type('')
                   set(undefined)
+                  onDismiss?.()
                   notify('Added ' + sum(counts) + ' packs. Review your bag to confirm the order.')
                 }
               }}

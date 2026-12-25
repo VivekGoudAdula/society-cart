@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CalendarClock, MessageCircle, ReceiptText, ShoppingBasket } from 'lucide-react'
+import { CalendarClock, MessageCircle, Minus, Plus, ReceiptText, ShoppingBasket } from 'lucide-react'
 import type { Room, RequestData } from './community'
 import { compile, when } from './buying'
 import { money, sum } from './round'
@@ -7,9 +7,8 @@ import { Art } from './Shared'
 import { Chat, Receipt } from './Neighbourhood'
 
 type Props = { room: Room; cart: number[]; send: (body: RequestData) => Promise<boolean> }
-export default function Resident({ room, cart, send }: Props) {
+export default function Resident({ room, send }: Props) {
   const [page, setPage] = useState<'home' | 'chat' | 'orders' | 'bills'>('home')
-  const [draft, setDraft] = useState(cart)
   const [busy, setBusy] = useState(false)
   const goods = room.round.catalog ?? room.shop.products
   const mine = room.members.find((member) => member.flat === room.flat)!
@@ -21,14 +20,6 @@ export default function Resident({ room, cart, send }: Props) {
   useEffect(() => {
     if (page === 'chat') document.querySelector('.resident-workspace .simple-nav')?.scrollIntoView({ block: 'start' })
   }, [page])
-  useEffect(() => {
-    setDraft(cart)
-  }, [room.round.id, cart.join(',')])
-  const updateOrder = async () => {
-    setBusy(true)
-    await send({ action: 'order', packs: draft, revision: room.shop.revision })
-    setBusy(false)
-  }
   return (
     <section className="simple-workspace resident-workspace">
       <nav className="simple-nav" aria-label="Resident pages">
@@ -53,14 +44,30 @@ export default function Resident({ room, cart, send }: Props) {
       {page === 'orders' && (
         <section className="panel simple-list">
           <div><small>Orders</small><h2>This round</h2></div>
-          {!sum(mine.packs) && !editing && <p>No items in this round.</p>}
+          {!sum(mine.packs) && <p>No items in this round yet.{editing ? ' Type a grocery list in Chat to add items.' : ''}</p>}
           {goods.map((item, index) => {
-            const quantity = editing ? draft[index] || 0 : mine.packs[index] || 0
+            const quantity = mine.packs[index] || 0
             if (!quantity) return null
+            const max = item.stock - (room.otherReserved?.[index] || 0) - room.members.filter((m) => m.flat !== room.flat).reduce((n, m) => n + (m.packs[index] || 0), 0)
+            const adjust = async (delta: number) => {
+              const next = mine.packs.map((n, i) => (i === index ? Math.max(0, n + delta) : n))
+              setBusy(true)
+              await send({ action: 'order', packs: next, revision: room.shop.revision })
+              setBusy(false)
+            }
             return (
               <div className="order-editor line" key={item.name}>
                 <span><Art i={index} product /> {item.name}<small>{money(rates[index])} · {item.pack} {item.unit}</small></span>
-                <b>{quantity} × {money(quantity * rates[index])}</b>
+                {editing ? (
+                  <span className="stepper">
+                    <button type="button" aria-label={'Decrease ' + item.name} disabled={busy} onClick={() => adjust(-1)}><Minus size={14} /></button>
+                    <b>{quantity}</b>
+                    <button type="button" aria-label={'Increase ' + item.name} disabled={busy || quantity >= max} onClick={() => adjust(1)}><Plus size={14} /></button>
+                    <span>× {money(rates[index])} = <b>{money(quantity * rates[index])}</b></span>
+                  </span>
+                ) : (
+                  <b>{quantity} × {money(quantity * rates[index])}</b>
+                )}
               </div>
             )
           })}
