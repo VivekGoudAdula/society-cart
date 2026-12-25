@@ -1,4 +1,4 @@
-import { catalogue } from './catalog'
+import { catalogue, formatDualPrice, formatQty } from './catalog'
 import { useState, useRef, useEffect } from 'react'
 import { Check, Sparkles, Send, LoaderCircle, X, ArrowRight } from 'lucide-react'
 import type { Room } from './community'
@@ -86,7 +86,7 @@ export default function Assistant({ room, initial, initialResult, limits, apply,
       wait(false)
     }
   }
-  const { counts: roundCounts } = compile(room.members, room.round.rates, goods)
+  const { baseCounts: roundBaseCounts } = compile(room.members, room.round.rates, goods)
   const rows = result?.items || []
   const catalogueRows = rows.filter((r) => !(r.issue === 'unknown' && r.product < 0))
   const unlistedRows = rows.filter((r) => r.issue === 'unknown' && r.product < 0)
@@ -214,7 +214,7 @@ export default function Assistant({ room, initial, initialResult, limits, apply,
                   <div className="candidate-chips">
                     <span>Did you mean:</span>
                     {row.candidates.map((cid) => {
-                      const prog = tierProgress(goods[cid], roundCounts[cid] || 0)
+                      const prog = tierProgress(goods[cid], roundBaseCounts[cid] || 0)
                       return (
                         <button
                           key={cid}
@@ -228,8 +228,8 @@ export default function Assistant({ room, initial, initialResult, limits, apply,
                             })
                           }
                         >
-                          {goods[cid].name} · {money(prog.currentRate)}/{goods[cid].unit}
-                          {prog.nextTier ? ` (${prog.remaining} ${goods[cid].unit} → ${money(prog.nextTier.rate)})` : ''}
+                          {goods[cid].name} · {formatDualPrice(prog.currentRate, goods[cid], money)}
+                          {prog.nextTier ? ` (${formatQty(prog.remaining, prog.baseUnit)} → ${money(prog.nextTier.rate)}/${prog.baseUnit})` : ''}
                         </button>
                       )
                     })}

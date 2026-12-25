@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, ClipboardList, Clock3, Download, History, Link, Users } from 'lucide-react'
 import type { Room, RequestData } from './community'
 import { compile, extraBill, when } from './buying'
+import { formatDualPrice, formatQty, productBase } from './catalog'
 import { money, sum } from './round'
 
 type Props = { room: Room; send: (body: RequestData) => Promise<boolean> }
@@ -11,7 +12,7 @@ export default function SimpleCoordinator({ room, send }: Props) {
   const [savedNotice, setSavedNotice] = useState('')
   const round = room.round
   const goods = round.catalog ?? room.shop.products
-  const { counts, flats, bill, saved, products, rates } = compile(round.orders ?? room.members, round.rates, goods)
+  const { counts, baseCounts, flats, bill, saved, products, rates, baseRates } = compile(round.orders ?? room.members, round.rates, goods)
   const requests = round.requests ?? []
   const roundValue = bill(counts) + extraBill(requests)
   const roundSavings = saved(counts)
@@ -23,8 +24,11 @@ export default function SimpleCoordinator({ room, send }: Props) {
   const run = async (body: RequestData) => { setBusy(true); await send(body); setBusy(false) }
   const link = location.origin + location.pathname + '#join/' + room.code
   const csv = 'data:text/csv;charset=utf-8,' + encodeURIComponent([
-    ['Category', 'Item', 'Packs', 'Rate INR'],
-    ...products.map((i) => [goods[i].category, goods[i].name, counts[i], rates[i]]),
+    ['Category', 'Item', 'Base Qty', 'Base Unit', 'Packs', 'Rate per Base INR', 'Rate per Pack INR', 'Savings INR'],
+    ...products.map((i) => {
+      const { baseUnit } = productBase(goods[i])
+      return [goods[i].category, goods[i].name, baseCounts[i], baseUnit, counts[i], baseRates[i], rates[i], Math.round(counts[i] * (goods[i].retail - rates[i]))]
+    }),
   ].map((row) => row.join(',')).join('\n'))
   return <section className="simple-workspace coordinator-workspace">
     <nav className="simple-nav" aria-label="Coordinator pages">
@@ -71,21 +75,29 @@ export default function SimpleCoordinator({ room, send }: Props) {
       <section className="panel simple-stat"><small>Flats ordered</small><h3>{flats.length}</h3></section>
       <section className="panel simple-stat"><small>Items requested</small><h3>{sum(counts)} packs</h3></section>
       <section className="panel simple-stat"><small>Round value</small><h3>{money(roundValue)}</h3></section>
-      <section className="panel simple-stat"><small>Round savings</small><h3>{money(roundSavings)}</h3></section>
+      <section className="panel simple-stat"><small>Round savings</small><h3 className={roundSavings > 0 ? 'line-saved' : ''}>{money(roundSavings)}</h3></section>
     </div>}
     {page === 'round' && <section className="panel simple-list">
       <div className="section-head"><div><small>Round view</small><h2>{round.title}</h2></div><a href={csv} download={'round-' + round.id + '.csv'}><Download size={16} /> Export</a></div>
       {round.status === 'Open' && <form className="simple-form" onSubmit={async (event) => { event.preventDefault(); setSavedNotice(''); const data = Object.fromEntries(new FormData(event.currentTarget)); const deadline = new Date(String(data.deadline)).getTime(); if (await send({ action: 'editRound', title: round.title, pickup: round.pickup, ...data, deadline })) setSavedNotice('Saved · ' + when(deadline)) }}><label>Round name<input required name="title" maxLength={64} defaultValue={round.title} /></label><label>Collection point<input required name="pickup" maxLength={80} defaultValue={round.pickup} /></label><label>Cut-off<input name="deadline" type="datetime-local" defaultValue={new Date(round.deadline - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} /></label><button className="btn" disabled={busy}>Save cut-off</button>{savedNotice && <span className="added-pill" role="status"><Check size={15} /> {savedNotice}</span>}</form>}
       <h3>Master list by category</h3>
       {products.map((index) => {
-        const itemSavings = Math.round(counts[index] * (goods[index].retail - rates[index]))
+        const g = goods[index]
+        const { baseUnit, packSize } = productBase(g)
+        const itemSavings = Math.round(counts[index] * (g.retail - rates[index]))
         return (
-          <div className="line" key={goods[index].name}>
+          <div className="line" key={g.name}>
             <span>
-              {goods[index].category} · {goods[index].name}
-              <small>{money(rates[index])}/{goods[index].unit}{itemSavings > 0 ? ` · Saved ${money(itemSavings)}` : ''}</small>
+              {g.category} · {g.name}
+              <small>
+                {formatDualPrice(baseRates[index], g, money)}
+                {itemSavings > 0 && <span className="line-saved"> · Saved {money(itemSavings)}</span>}
+              </small>
             </span>
-            <b>{counts[index]} {goods[index].unit}</b>
+            <b>
+              {formatQty(baseCounts[index], baseUnit)}
+              {packSize !== 1 ? ` (${counts[index]} packs)` : ''}
+            </b>
           </div>
         )
       })}

@@ -153,8 +153,12 @@ test("real group-buying pricing scales up/down across residents, supports mixed 
 
 test("costPrice is hidden from residents and tier validation + defaults work", async (t) => {
   assert.deepEqual(suggestTiers(100), [
-    { min: 10, rate: 93 },
-    { min: 25, rate: 88 },
+    { min: 25, rate: 94 },
+    { min: 50, rate: 90 },
+  ]);
+  assert.deepEqual(suggestTiers(500, 5, "kg"), [
+    { min: 25, rate: 94 },
+    { min: 50, rate: 90 },
   ]);
 
   const base = initialShop();
@@ -215,4 +219,166 @@ test("costPrice is hidden from residents and tier validation + defaults work", a
     })
   ).json();
   assert.equal(merchView.shop.products[0].costPrice, 410);
+});
+
+test("base-quantity tiers (Basmati 5 kg pack) scale by real kg, migrate old shops, and reopen recomputes prices", async (t) => {
+  const server = createServer(rooms(":memory:"));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const addr = server.address();
+  assert.ok(addr && typeof addr === "object");
+  const url = "http://127.0.0.1:" + addr.port;
+  const post = async (data: object) =>
+    (
+      await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      })
+    ).json();
+
+  const coord = await post({
+    action: "create",
+    name: "Coord",
+    flat: "COORD",
+    society: "Palm Grove",
+    store: "Ramesh Kirana",
+  });
+  const vikas = await post({ action: "join", code: coord.code, name: "Vikas", flat: "101" });
+  const rani = await post({ action: "join", code: coord.code, name: "Rani", flat: "102" });
+  const aman = await post({ action: "join", code: coord.code, name: "Aman", flat: "103" });
+
+  // Basmati Rice is index 0: 5 kg pack, Rs 500 (Rs 100/kg), tiers 25 kg -> Rs 94/kg, 50 kg -> Rs 90/kg
+  const basmati = coord.shop.products[0];
+  assert.equal(basmati.pack, 5);
+  assert.equal(basmati.baseUnit, "kg");
+  assert.equal(basmati.packSize, 5);
+  assert.deepEqual(basmati.steps, [
+    { min: 25, rate: 94 },
+    { min: 50, rate: 90 },
+  ]);
+
+  const empty = () => coord.shop.products.map(() => 0);
+  const pVikas = empty();
+  pVikas[0] = 4; // 4 packs = 20 kg
+  await post({ action: "order", code: coord.code, token: vikas.token, roundId: 1, packs: pVikas });
+
+  const pRani = empty();
+  pRani[0] = 2; // 2 packs = 10 kg
+  const afterRani = await post({ action: "order", code: coord.code, token: rani.token, roundId: 1, packs: pRani });
+
+  // Total 30 kg >= 25 kg -> Rs 94/kg (Rs 470 per 5 kg pack)
+  const comp30 = compile(afterRani.members, undefined, afterRani.shop.products);
+  assert.equal(comp30.counts[0], 6);
+  assert.equal(comp30.baseCounts[0], 30);
+  assert.equal(comp30.baseRates[0], 94);
+  assert.equal(comp30.rates[0], 470);
+  assert.equal(comp30.bill(pVikas), 1880);
+  assert.equal(comp30.saved(pVikas), 120);
+  assert.equal(comp30.bill(pRani), 940);
+  assert.equal(comp30.saved(pRani), 60);
+  assert.equal(comp30.saved(comp30.counts), 180);
+
+  // Remove Rani -> 20 kg total -> back to Rs 100/kg, 5 kg more unlocks Rs 94/kg
+  pRani[0] = 0;
+  const afterDropRani = await post({ action: "order", code: coord.code, token: rani.token, roundId: 1, packs: pRani });
+  const comp20 = compile(afterDropRani.members, undefined, afterDropRani.shop.products);
+  assert.equal(comp20.baseCounts[0], 20);
+  assert.equal(comp20.baseRates[0], 100);
+  assert.equal(comp20.rates[0], 500);
+  const prog20 = tierProgress(afterDropRani.shop.products[0], comp20.baseCounts[0]);
+  assert.equal(prog20.remaining, 5);
+  assert.equal(prog20.nextTier?.rate, 94);
+
+  // Third flat orders 7 packs (35 kg) -> total 55 kg -> moves everyone to Rs 90/kg (Rs 450/pack)
+  const pAman = empty();
+  pAman[0] = 7;
+  const afterAman = await post({ action: "order", code: coord.code, token: aman.token, roundId: 1, packs: pAman });
+  const comp55 = compile(afterAman.members, undefined, afterAman.shop.products);
+  assert.equal(comp55.baseCounts[0], 55);
+  assert.equal(comp55.baseRates[0], 90);
+  assert.equal(comp55.rates[0], 450);
+
+  // Close round -> rates lock at 450
+  const closed1 = await post({ action: "closeRound", code: coord.code, token: coord.token, roundId: 1 });
+  assert.equal(closed1.round.status, "Closed");
+  assert.equal(closed1.round.rates[0], 450);
+
+  // Reopen round -> discards locked rates & recomputes live when orders drop
+  const reopened = await post({
+    action: "reopen",
+    code: coord.code,
+    token: coord.token,
+    roundId: 1,
+    title: "Weekly essentials",
+    pickup: "Main gate",
+    deadline: Date.now() + 86400000,
+  });
+  assert.equal(reopened.round.status, "Open");
+  assert.equal(reopened.round.rates, undefined);
+  assert.equal(reopened.round.catalog, undefined);
+
+  // Aman cancels, leaving only Vikas (20 kg) -> recomputes back to Rs 100/kg and locks at 500 on close
+  pAman[0] = 0;
+  await post({ action: "order", code: coord.code, token: aman.token, roundId: 1, packs: pAman });
+  const closed2 = await post({ action: "closeRound", code: coord.code, token: coord.token, roundId: 1 });
+  assert.equal(closed2.round.rates[0], 500);
+
+  // Legacy shop migration + reopen old closed round
+  const legacyShop = initialShop();
+  delete legacyShop.products[0].baseUnit;
+  delete legacyShop.products[0].packSize;
+  legacyShop.products[0].steps = [{ min: 10, rate: 470 }, { min: 20, rate: 440 }];
+  const legacyStore = new Map([[
+    "OLD1",
+    {
+      shop: legacyShop,
+      round: { ...first(), status: "Closed" as const, rates: [500, 60, 160, 64, 40, 150], catalog: structuredClone(legacyShop.products), orders: [{ flat: "101", packs: [6, 0, 0, 0, 0, 0] }] },
+      history: [],
+      name: "Old Society",
+      store: "Old Kirana",
+      version: 1,
+      packed: false,
+      members: [
+        { name: "Coord", flat: "COORD", token: "c1", packs: [0, 0, 0, 0, 0, 0], account: "c1", coordinator: true, approved: true },
+        { name: "Vikas", flat: "101", token: "r1", packs: [6, 0, 0, 0, 0, 0], account: "r1", approved: true },
+      ],
+      messages: [],
+    },
+  ]]);
+  const legacyApi = roomApi(":memory:", {
+    async load(c) { const r = legacyStore.get(c); return r ? structuredClone(r) : undefined; },
+    async save(c, r) { legacyStore.set(c, structuredClone(r)); return true; },
+  });
+  const legacyServer = createServer((req, res) => legacyApi(req, res, "c1", "coordinator"));
+  await new Promise<void>((resolve) => legacyServer.listen(0, "127.0.0.1", resolve));
+  t.after(() => legacyServer.close());
+  const lAddr = legacyServer.address();
+  assert.ok(lAddr && typeof lAddr === "object");
+  const reopenedOld = await (
+    await fetch("http://127.0.0.1:" + lAddr.port, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "reopen",
+        code: "OLD1",
+        roundId: 1,
+        title: "Weekly essentials",
+        pickup: "Main gate",
+        deadline: Date.now() + 86400000,
+      }),
+    })
+  ).json();
+  assert.equal(reopenedOld.round.status, "Open");
+  assert.equal(reopenedOld.round.rates, undefined);
+  assert.equal(reopenedOld.shop.products[0].baseUnit, "kg");
+  assert.equal(reopenedOld.shop.products[0].packSize, 5);
+  assert.deepEqual(reopenedOld.shop.products[0].steps, [
+    { min: 25, rate: 94 },
+    { min: 50, rate: 90 },
+  ]);
+  const recomputedOld = compile(reopenedOld.members, undefined, reopenedOld.shop.products);
+  assert.equal(recomputedOld.baseCounts[0], 30);
+  assert.equal(recomputedOld.baseRates[0], 94);
+  assert.equal(recomputedOld.rates[0], 470);
 });

@@ -1,4 +1,11 @@
-import { initialShop, type Shop, type Product } from "../frontend/src/catalog";
+import {
+  fullKiranaShop,
+  initialShop,
+  productBase,
+  toBaseRate,
+  type Shop,
+  type Product,
+} from "../frontend/src/catalog";
 import type { BuyingRound, Order } from "../frontend/src/buying";
 import { sum } from "../frontend/src/round";
 type State = {
@@ -14,6 +21,16 @@ function ensure(ok: unknown, msg: string): asserts ok {
 }
 const integer = (v: number, min = 0) =>
   Number.isSafeInteger(v) && v >= min && v <= 1000000;
+const twoDecimals = (v: number, min = 0.01) =>
+  Number.isFinite(v) &&
+  v >= min &&
+  v <= 1000000 &&
+  Math.round(v * 100) === Number((v * 100).toFixed(0));
+const threeDecimals = (v: number, min = 0.001) =>
+  Number.isFinite(v) &&
+  v >= min &&
+  v <= 1000000 &&
+  Math.round(v * 1000) === Number((v * 1000).toFixed(0));
 function label(value: unknown, length = 50) {
   ensure(
     typeof value === "string" &&
@@ -24,14 +41,55 @@ function label(value: unknown, length = 50) {
   );
   return value.trim();
 }
-export function migrate(s: State) {
-  if (s.shop) return false;
-  s.shop = initialShop();
-  for (const round of [...(s.history || []), s.round])
-    if (round && round.status !== "Open")
-      round.catalog = initialShop().products;
-  if (s.packed) moveStock(s, -1);
+/** Migrate legacy pack-based catalogue tiers to realistic base-quantity tiers. */
+function migrateProduct(p: Product, seededByName: Map<string, Product>): boolean {
+  if (p.baseUnit && p.packSize) return false;
+  const { baseUnit, packSize } = productBase(p);
+  p.baseUnit = baseUnit;
+  p.packSize = packSize;
+  const seeded = seededByName.get(p.name.toLowerCase());
+  const oldSeedPattern =
+    p.steps.length > 0 && p.steps.every((s) => s.min === 10 || s.min === 20 || s.min === 30);
+  if (seeded && p.retail === seeded.retail && p.pack === seeded.pack && (!p.steps.length || oldSeedPattern)) {
+    p.steps = seeded.steps.map((s) => ({ ...s }));
+    return true;
+  }
+  const retailBase = toBaseRate(p.retail, p);
+  let last = 0;
+  let prevRate = retailBase;
+  const converted: { min: number; rate: number }[] = [];
+  for (const s of p.steps) {
+    const min = Number((s.min * packSize).toFixed(3));
+    const rate = Number((s.rate / packSize).toFixed(2));
+    if (min > last && rate > 0 && rate <= prevRate) {
+      converted.push({ min, rate });
+      last = min;
+      prevRate = rate;
+    }
+  }
+  p.steps = converted;
+  if (p.costPrice !== undefined && packSize !== 1) {
+    p.costPrice = Number((p.costPrice / packSize).toFixed(2));
+  }
   return true;
+}
+export function migrate(s: State) {
+  if (!s.shop) {
+    s.shop = initialShop();
+    for (const round of [...(s.history || []), s.round])
+      if (round && round.status !== "Open")
+        round.catalog = initialShop().products;
+    if (s.packed) moveStock(s, -1);
+    return true;
+  }
+  const seededByName = new Map(
+    fullKiranaShop().products.map((p) => [p.name.toLowerCase(), p]),
+  );
+  let changed = false;
+  for (const p of s.shop.products) {
+    if (migrateProduct(p, seededByName)) changed = true;
+  }
+  return changed;
 }
 function adjust(shop: Shop, index: number, change: number, reason: string) {
   const item = shop.products[index];
@@ -117,25 +175,29 @@ export function merchant(s: State, b: any) {
     );
     const hasCost = p.costPrice !== undefined && p.costPrice !== null && p.costPrice !== "";
     if (hasCost) {
-      ensure(integer(Number(p.costPrice), 0), "Enter a valid whole-rupee cost price.");
+      ensure(twoDecimals(Number(p.costPrice), 0), "Enter a valid cost price.");
     }
     ensure(
       Array.isArray(p.steps) && p.steps.length <= 6,
       "Up to six bulk discounts per product.",
     );
-    let last = 1,
-      rate = p.retail;
+    const { baseUnit, packSize } = productBase({ pack: p.pack, unit: p.unit });
+    const retailBase = toBaseRate(p.retail, { pack: p.pack, unit: p.unit, baseUnit, packSize });
+    let last = 0,
+      rate = retailBase;
     const steps = p.steps.map((t: any) => {
+      const min = Number(t.min);
+      const tRate = Number(t.rate);
       ensure(
-        integer(t.min, 2) &&
-          integer(t.rate, 1) &&
-          t.min > last &&
-          t.rate <= rate,
-        "Increase quantities and do not raise prices for each tier.",
+        threeDecimals(min, 0.001) &&
+          twoDecimals(tRate, 0.01) &&
+          min > last &&
+          tRate <= rate + 1e-6,
+        "Increase base quantities and do not raise prices for each tier.",
       );
-      last = t.min;
-      rate = t.rate;
-      return { min: last, rate };
+      last = min;
+      rate = tRate;
+      return { min, rate: tRate };
     });
     const stock = current?.stock ?? p.stock;
     ensure(integer(stock), "Enter whole packs in stock.");
@@ -145,6 +207,8 @@ export function merchant(s: State, b: any) {
       stock,
       pack: p.pack,
       unit: p.unit,
+      baseUnit,
+      packSize,
       retail: p.retail,
       ...(hasCost ? { costPrice: Number(p.costPrice) } : {}),
       steps,
@@ -167,13 +231,15 @@ export function merchant(s: State, b: any) {
         "Reserved products must keep their name, pack and visibility.",
       );
     if (current && reserved && s.round.status === "Open") {
+      const currBase = productBase(current);
+      const reservedBase = reserved * currBase.packSize;
       const before = current.steps.reduce(
-        (v, t) => (reserved >= t.min ? t.rate : v),
-        current.retail,
+        (v, t) => (reservedBase >= t.min ? t.rate : v),
+        toBaseRate(current.retail, current),
       );
       const after = steps.reduce(
-        (v: number, t: any) => (reserved >= t.min ? t.rate : v),
-        p.retail,
+        (v: number, t: any) => (reservedBase >= t.min ? t.rate : v),
+        retailBase,
       );
       ensure(after <= before, "This price would increase an existing order.");
     }

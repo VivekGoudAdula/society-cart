@@ -1,5 +1,6 @@
 import Payment from './Payment'
 import { compile, extraBill, tierProgress } from './buying'
+import { formatDualPrice, formatQty } from './catalog'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, Send, Printer, ShoppingBasket, UsersRound } from 'lucide-react'
 import { Art, Dialog } from './Shared'
@@ -64,8 +65,8 @@ export function Chat({ room, send, add }: Props) {
       if (ok) {
         const unlocked = counts
           .map((count, i) =>
-            count > 0 && nextCompiled.rates[i] < prevCompiled.rates[i]
-              ? `Society unlocked ${money(nextCompiled.rates[i])}/${room.shop.products[i].unit} on ${room.shop.products[i].name}!`
+            count > 0 && nextCompiled.baseRates[i] < prevCompiled.baseRates[i]
+              ? `Society unlocked ${formatDualPrice(nextCompiled.baseRates[i], room.shop.products[i], money)} on ${room.shop.products[i].name}!`
               : '',
           )
           .filter(Boolean)
@@ -73,10 +74,10 @@ export function Chat({ room, send, add }: Props) {
           .map((count, index) => {
             if (!count) return ''
             const g = room.shop.products[index]
-            const prog = tierProgress(g, nextCompiled.counts[index] || 0)
+            const prog = tierProgress(g, nextCompiled.baseCounts[index] || 0)
             const hint = prog.nextTier
-              ? ` (${money(prog.currentRate)}/${g.unit} now · ${prog.remaining} ${g.unit} more unlocks ${money(prog.nextTier.rate)}/${g.unit})`
-              : ` (${money(prog.currentRate)}/${g.unit})`
+              ? ` (${formatDualPrice(prog.currentRate, g, money)} · Society has ${formatQty(prog.totalBaseQty, prog.baseUnit)}. ${formatQty(prog.remaining, prog.baseUnit)} more unlocks ${money(prog.nextTier.rate)}/${prog.baseUnit})`
+              : ` (${formatDualPrice(prog.currentRate, g, money)})`
             return count + ' × ' + g.name + hint
           })
           .filter(Boolean)
@@ -316,7 +317,8 @@ export function Receipt({ room, shop }: { room: Room; shop: () => void }) {
   const me = room.members.find((m) => m.flat === room.flat)!
   const cart = me.packs
   const goods = room.round.catalog ?? room.shop.products
-  const { bill, saved: savings, rates } = compile(room.members, room.round.rates, goods)
+  const { bill, saved: savings, rates, baseRates } = compile(room.members, room.round.rates, goods)
+  const mySavings = savings(cart)
   const requests = (room.round.requests ?? []).filter((r) => r.flat === room.flat)
   const confirmedOneTime = requests.filter((r) => r.status === 'confirmed' && r.productIndex === undefined)
   const waiting = requests.filter((r) => r.status === 'unlisted')
@@ -385,25 +387,26 @@ export function Receipt({ room, shop }: { room: Room; shop: () => void }) {
             </div>
             {cart.map(
               (n, i) =>
-                n > 0 && (
-                  <div className="receipt-row" key={i}>
-                    <span className="receipt-item">
-                      <Art product i={i} />
-                      <span>
-                        {goods[i].name}
-                        <small>
-                          {goods[i].pack} {goods[i].unit}
-                          {rates[i] < goods[i].retail
-                            ? ` · Saved ${money(Math.round(n * (goods[i].retail - rates[i])))}`
-                            : ''}
-                        </small>
+                n > 0 && (() => {
+                  const lineSaved = Math.round(n * (goods[i].retail - rates[i]))
+                  return (
+                    <div className="receipt-row" key={i}>
+                      <span className="receipt-item">
+                        <Art product i={i} />
+                        <span>
+                          {goods[i].name}
+                          <small>
+                            {formatDualPrice(baseRates[i], goods[i], money)}
+                            {lineSaved > 0 && <span className="line-saved"> · Saved {money(lineSaved)}</span>}
+                          </small>
+                        </span>
                       </span>
-                    </span>
-                    <span>{n}</span>
-                    <span>{money(rates[i])}</span>
-                    <b>{money(Math.round(n * rates[i]))}</b>
-                  </div>
-                ),
+                      <span>{n} × {goods[i].pack} {goods[i].unit}</span>
+                      <span>{money(rates[i])}/pack</span>
+                      <b>{money(Math.round(n * rates[i]))}</b>
+                    </div>
+                  )
+                })(),
             )}
             {confirmedOneTime.map((r) => (
               <div className="receipt-row" key={r.id}>
@@ -454,12 +457,19 @@ export function Receipt({ room, shop }: { room: Room; shop: () => void }) {
           <div className="receipt-totals">
             <div className="line">
               <span>Retail price</span>
-              <span>{money(total + savings(cart))}</span>
+              <span>{money(total + mySavings)}</span>
             </div>
-            <div className="line savings-line">
-              <span>Society savings</span>
-              <b>−{money(savings(cart))}</b>
-            </div>
+            {mySavings > 0 ? (
+              <div className="line savings-line">
+                <span>Society savings</span>
+                <b>−{money(mySavings)}</b>
+              </div>
+            ) : (
+              <div className="line">
+                <span>Society savings</span>
+                <b>{money(0)}</b>
+              </div>
+            )}
             <div className="line grand-total">
               <span>{room.access ? 'Order total' : 'Total · Demo bill'}</span>
               <b>{money(total)}</b>

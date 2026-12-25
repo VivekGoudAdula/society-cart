@@ -29,7 +29,7 @@ export async function request(body: RequestData): Promise<Room> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(15000),
   })
   const result = await res.json()
   if (res.status === 401 || (res.status === 403 && body.action === 'read')) location.reload()

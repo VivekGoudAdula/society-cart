@@ -1,4 +1,4 @@
-import { catalogue, initialShop, type Product } from './catalog'
+import { catalogue, initialShop, productBase, toBaseRate, toPackRate, type Product } from './catalog'
 import { sum } from './round'
 export type Order = { flat: string; packs: number[] }
 export type ItemStatus = 'matched' | 'low_or_out_of_stock' | 'unlisted' | 'confirmed' | 'declined'
@@ -57,26 +57,44 @@ export function bagLineStatus(
   if (available <= 0 || packs > available) return 'low_or_out_of_stock'
   return 'matched'
 }
-export function tierProgress(product: Product, totalQty: number) {
+/** Evaluate active base-unit tier and progress toward the next base-unit tier. */
+export function tierProgress(product: Product, totalBaseQty: number) {
+  const { baseUnit, packSize } = productBase(product)
+  const retailBase = toBaseRate(product.retail, product)
   const currentRate = product.steps.reduce(
-    (rate, t) => (totalQty >= t.min ? t.rate : rate),
-    product.retail,
+    (rate, t) => (totalBaseQty >= t.min ? t.rate : rate),
+    retailBase,
   )
+  const currentPackRate = toPackRate(currentRate, product)
   const currentTierMin = product.steps.reduce(
-    (min, t) => (totalQty >= t.min ? t.min : min),
-    1,
+    (min, t) => (totalBaseQty >= t.min ? t.min : min),
+    0,
   )
-  const nextTier = product.steps.find((t) => t.min > totalQty)
-  const remaining = nextTier ? Number((nextTier.min - totalQty).toFixed(3)) : 0
-  return { currentRate, currentTierMin, nextTier, remaining }
+  const nextTier = product.steps.find((t) => t.min > totalBaseQty)
+  const remaining = nextTier ? Number((nextTier.min - totalBaseQty).toFixed(3)) : 0
+  return {
+    baseUnit,
+    packSize,
+    retailBase,
+    currentRate,
+    currentPackRate,
+    currentTierMin,
+    nextTier,
+    remaining,
+    totalBaseQty: Number(totalBaseQty.toFixed(3)),
+  }
 }
 export function compile(orders: Order[], locked?: number[], items = initialShop().products) {
-  const { goods, price, categories } = catalogue(items)
+  const { goods, categories } = catalogue(items)
   const flats = orders
     .filter((o) => sum(o.packs) > 0)
     .sort((a, b) => a.flat.localeCompare(b.flat, 'en', { numeric: true }))
   const counts = goods.map((_, i) => Number(sum(flats.map((f) => f.packs[i] || 0)).toFixed(3)))
-  const rates = locked ?? counts.map((q, i) => price(i, q))
+  const baseCounts = goods.map((g, i) => Number(((counts[i] || 0) * productBase(g).packSize).toFixed(3)))
+  const baseRates = locked
+    ? locked.map((r, i) => toBaseRate(r, goods[i]))
+    : baseCounts.map((bq, i) => tierProgress(goods[i], bq).currentRate)
+  const rates = locked ?? baseRates.map((br, i) => toPackRate(br, goods[i]))
   const bill = (packs: number[]) =>
     sum(goods.map((_, i) => Math.round((packs[i] || 0) * rates[i])))
   const saved = (packs: number[]) =>
@@ -85,7 +103,7 @@ export function compile(orders: Order[], locked?: number[], items = initialShop(
     .map((_, i) => i)
     .filter((i) => counts[i] > 0)
     .sort((a, b) => categories[a].localeCompare(categories[b]))
-  return { flats, counts, rates, bill, saved, products }
+  return { flats, counts, baseCounts, rates, baseRates, bill, saved, products }
 }
 export const when = (ms: number) =>
   new Date(ms).toLocaleString('en-IN', {

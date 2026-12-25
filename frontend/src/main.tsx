@@ -98,6 +98,7 @@ function App({ profiles, account }: { profiles?: Profile[]; account?: Account })
     const profile = available().find((p) => p.token === auth)
     if (!profile || !role) return
     let live = true,
+      missed = 0,
       timer: number
     async function poll() {
       if (document.hidden) {
@@ -107,11 +108,15 @@ function App({ profiles, account }: { profiles?: Profile[]; account?: Account })
       try {
         const data = await request({ ...profile, action: 'read' })
         if (live) {
+          missed = 0
           receive(data)
           disconnect(false)
         }
       } catch {
-        if (live) disconnect(true)
+        if (live) {
+          missed++
+          if (missed >= 2) disconnect(true)
+        }
       }
       if (live) timer = window.setTimeout(poll, secured ? 3000 : 1600)
     }
@@ -158,7 +163,7 @@ function App({ profiles, account }: { profiles?: Profile[]; account?: Account })
     return (
       <>
         {(error || offline) && (
-          <button className="problem" role="alert" onClick={() => fail('')}>
+          <button className="problem" role="alert" onClick={() => { fail(''); disconnect(false) }}>
             {error || 'Connection lost. Reconnecting…'}
           </button>
         )}

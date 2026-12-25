@@ -57,7 +57,7 @@ test("merchant edits reach resident matching, pricing, stock, packing and archiv
     stock: 12,
     retail: 42,
     threshold: 3,
-    steps: [{ min: 2, rate: 39 }],
+    steps: [{ min: 1, rate: 78 }],
     active: true,
   };
   const added = await send("product", { index: 6, product });
@@ -83,7 +83,7 @@ test("merchant edits reach resident matching, pricing, stock, packing and archiv
     (
       await send("product", {
         index: 6,
-        product: { ...product, steps: [{ min: 2, rate: 43 }] },
+        product: { ...product, steps: [{ min: 1, rate: 86 }] },
       })
     ).error,
   );

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Bell, CalendarClock, History, MessageCircle, Minus, Plus, ReceiptText, ShoppingBasket, Sparkles } from 'lucide-react'
 import type { Room, RequestData } from './community'
 import { compile, extraBill, tierProgress, when } from './buying'
+import { formatDualPrice, formatQty, toBaseRate } from './catalog'
 import { money, sum } from './round'
 import { Art } from './Shared'
 import { Chat, Receipt } from './Neighbourhood'
@@ -13,8 +14,8 @@ export default function Resident({ room, send }: Props) {
   const [unlockedMsg, setUnlockedMsg] = useState('')
   const goods = room.round.catalog ?? room.shop.products
   const mine = room.members.find((member) => member.flat === room.flat)!
-  const { bill, saved, rates, counts } = compile(room.members, room.round.rates, goods)
-  const prevRates = useRef<number[] | null>(null)
+  const { bill, saved, rates, baseRates, counts, baseCounts } = compile(room.members, room.round.rates, goods)
+  const prevBaseRates = useRef<number[] | null>(null)
   const prevRound = useRef(room.round.id)
   const current = room.round
   const past = room.history
@@ -32,17 +33,21 @@ export default function Resident({ room, send }: Props) {
   useEffect(() => {
     if (prevRound.current !== room.round.id) {
       prevRound.current = room.round.id
-      prevRates.current = null
+      prevBaseRates.current = null
       setUnlockedMsg('')
     }
-    if (prevRates.current && editing) {
+    if (prevBaseRates.current && editing) {
       const drops = goods
-        .map((g, i) => (rates[i] < (prevRates.current?.[i] ?? g.retail) ? `Society unlocked ${money(rates[i])}/${g.unit} on ${g.name}` : ''))
+        .map((g, i) =>
+          baseRates[i] < (prevBaseRates.current?.[i] ?? toBaseRate(g.retail, g))
+            ? `Society unlocked ${formatDualPrice(baseRates[i], g, money)} on ${g.name}`
+            : '',
+        )
         .filter(Boolean)
       if (drops.length) setUnlockedMsg(drops.join(' · '))
     }
-    prevRates.current = rates
-  }, [room.round.id, rates.join(','), editing])
+    prevBaseRates.current = baseRates
+  }, [room.round.id, baseRates.join(','), editing])
   return (
     <section className="simple-workspace resident-workspace">
       <nav className="simple-nav" aria-label="Resident pages">
@@ -114,7 +119,8 @@ export default function Resident({ room, send }: Props) {
               if (!quantity) return null
               const max = item.stock - (room.otherReserved?.[index] || 0) - room.members.filter((m) => m.flat !== room.flat).reduce((n, m) => n + (m.packs[index] || 0), 0)
               const isConfirmedNew = confirmedCatalogue.has(index)
-              const progress = tierProgress(item, counts[index] || 0)
+              const progress = tierProgress(item, baseCounts[index] || 0)
+              const lineBaseQty = Number((quantity * progress.packSize).toFixed(3))
               const lineTotal = Math.round(quantity * rates[index])
               const lineSaved = Math.round(quantity * (item.retail - rates[index]))
               const stepDelta = Number.isInteger(quantity) ? 1 : 0.5
@@ -129,11 +135,12 @@ export default function Resident({ room, send }: Props) {
                   <span>
                     <Art i={index} product /> {item.name}
                     <span className={'status-tag ' + (isConfirmedNew || rates[index] < item.retail ? 'confirmed' : 'matched')}>
-                      {rates[index] < item.retail ? `Tier ${money(rates[index])}` : isConfirmedNew ? 'Confirmed' : 'Matched'}
+                      {rates[index] < item.retail ? `Tier ${money(progress.currentRate)}/${progress.baseUnit}` : isConfirmedNew ? 'Confirmed' : 'Matched'}
                     </span>
                     <small>
-                      {money(rates[index])}/{item.unit} {rates[index] < item.retail ? `(Retail ${money(item.retail)} · Saved ${money(lineSaved)})` : ''} · {item.pack} {item.unit}
-                      {editing && progress.nextTier ? ` · ${money(rates[index])}/${item.unit} now. ${progress.remaining} ${item.unit} more from your society unlocks ${money(progress.nextTier.rate)}/${item.unit}.` : ''}
+                      {formatDualPrice(progress.currentRate, item, money)} · Your bag: {quantity} {quantity === 1 ? 'pack' : 'packs'} ({formatQty(lineBaseQty, progress.baseUnit)})
+                      {lineSaved > 0 && <span className="line-saved"> · Saved {money(lineSaved)} (Retail {formatDualPrice(progress.retailBase, item, money)})</span>}
+                      {editing && progress.nextTier ? ` · Society has ${formatQty(progress.totalBaseQty, progress.baseUnit)}. ${formatQty(progress.remaining, progress.baseUnit)} more unlocks ${money(progress.nextTier.rate)}/${progress.baseUnit}.` : ''}
                     </small>
                   </span>
                   {editing ? (
@@ -141,10 +148,10 @@ export default function Resident({ room, send }: Props) {
                       <button type="button" aria-label={'Decrease ' + item.name} disabled={busy} onClick={() => adjust(-stepDelta)}><Minus size={14} /></button>
                       <b>{quantity}</b>
                       <button type="button" aria-label={'Increase ' + item.name} disabled={busy || quantity + stepDelta > max} onClick={() => adjust(stepDelta)}><Plus size={14} /></button>
-                      <span>× {money(rates[index])} = <b>{money(lineTotal)}</b></span>
+                      <span>× {money(rates[index])}/pack = <b>{money(lineTotal)}</b></span>
                     </span>
                   ) : (
-                    <b>{quantity} × {money(rates[index])} = {money(lineTotal)}</b>
+                    <b>{quantity} {quantity === 1 ? 'pack' : 'packs'} × {money(rates[index])} = {money(lineTotal)}</b>
                   )}
                 </div>
               )
@@ -214,8 +221,8 @@ export default function Resident({ room, send }: Props) {
                     <div className="history-lines">
                       {order.packs.map((qty, idx) => qty > 0 && (
                         <div className="line" key={idx}>
-                          <span>{rGoods[idx]?.name} ({qty} × {money(rRates[idx])})</span>
-                          <b>{money(qty * rRates[idx])}</b>
+                          <span>{rGoods[idx]?.name} ({qty} × {money(rRates[idx])}/pack)</span>
+                          <b>{money(Math.round(qty * rRates[idx]))}</b>
                         </div>
                       ))}
                     </div>

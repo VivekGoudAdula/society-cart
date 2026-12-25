@@ -1,7 +1,15 @@
 import { migrate, merchant } from "./store";
-import { EXTRA_KIRANA_ITEMS, initialShop, type Shop } from "../frontend/src/catalog";
+import {
+  EXTRA_KIRANA_ITEMS,
+  formatDualPrice,
+  initialShop,
+  productBase,
+  toBaseRate,
+  toPackRate,
+  type Shop,
+} from "../frontend/src/catalog";
 import { first, manage, refresh } from "./rounds";
-import type { BuyingRound, UnlistedRequest } from "../frontend/src/buying";
+import { tierProgress, type BuyingRound, type UnlistedRequest } from "../frontend/src/buying";
 import { randomUUID, randomBytes } from "node:crypto";
 import { sample, sum } from "../frontend/src/round";
 import { extract } from "./grocery";
@@ -497,9 +505,10 @@ export function roomApi(
         const pack = Number(p.pack);
         const retail = Number(p.retail);
         const stock = Number(p.stock);
+        const { packSize } = productBase({ pack, unit: String(p.unit || "kg") });
         check(Number.isFinite(pack) && pack > 0 && Number.isSafeInteger(retail) && retail >= 1 && Number.isSafeInteger(stock) && stock >= 0, "Check price, pack size, and stock.");
         const totalPacksNeeded = matching.reduce(
-          (sumPacks, { req }) => sumPacks + Math.max(1, Math.ceil(req.quantity / pack)),
+          (sumPacks, { req }) => sumPacks + Math.max(1, Math.ceil(req.quantity / packSize)),
           0,
         );
         check(stock >= totalPacksNeeded, "Enter at least " + totalPacksNeeded + " packs in stock for waiting requests.");
@@ -510,10 +519,9 @@ export function roomApi(
           product: p,
         });
         const added = room.shop.products[productIndex];
-        const effectiveRate = added.steps.reduce(
-          (v, t) => (totalPacksNeeded >= t.min ? t.rate : v),
-          added.retail,
-        );
+        const totalBaseQty = Number((totalPacksNeeded * productBase(added).packSize).toFixed(3));
+        const effectiveBaseRate = tierProgress(added, totalBaseQty).currentRate;
+        const effectivePackRate = toPackRate(effectiveBaseRate, added);
         for (const entry of targetRooms) {
           if (entry.code !== code) {
             entry.room.shop = structuredClone(room.shop);
@@ -524,13 +532,13 @@ export function roomApi(
           }
         }
         for (const { entry, req } of matching) {
-          const packsToAdd = Math.max(1, Math.ceil(req.quantity / added.pack));
+          const packsToAdd = Math.max(1, Math.ceil(req.quantity / productBase(added).packSize));
           const member = entry.room.members.find((m) => m.flat === req.flat);
           if (member) member.packs[productIndex] = (member.packs[productIndex] || 0) + packsToAdd;
           req.status = "confirmed";
           req.productIndex = productIndex;
-          req.unitPrice = effectiveRate;
-          req.decisionNote = "Available at ₹" + effectiveRate + " per " + added.pack + " " + added.unit;
+          req.unitPrice = effectivePackRate;
+          req.decisionNote = "Available at " + formatDualPrice(effectiveBaseRate, added, (v) => "₹" + v.toLocaleString("en-IN"));
           req.decidedAt = now;
           req.seen = false;
           if (entry.code !== code) dirtyEntries.set(entry.code, entry.room);
@@ -595,13 +603,13 @@ export function roomApi(
               });
               if (matchIdx < 0) continue;
               const added = room.shop.products[matchIdx];
-              const packsToAdd = Math.max(1, Math.ceil(req.quantity / added.pack));
+              const packsToAdd = Math.max(1, Math.ceil(req.quantity / productBase(added).packSize));
               const member = entry.room.members.find((m) => m.flat === req.flat);
               if (member) member.packs[matchIdx] = (member.packs[matchIdx] || 0) + packsToAdd;
               req.status = "confirmed";
               req.productIndex = matchIdx;
               req.unitPrice = added.retail;
-              req.decisionNote = "Available at ₹" + added.retail + " per " + added.pack + " " + added.unit;
+              req.decisionNote = "Available at " + formatDualPrice(toBaseRate(added.retail, added), added, (v) => "₹" + v.toLocaleString("en-IN"));
               req.decidedAt = now;
               req.seen = false;
             }
@@ -624,13 +632,13 @@ export function roomApi(
           const now = Date.now();
           for (const req of room.round.requests ?? []) {
             if (req.status === "unlisted" && terms.includes(req.normalizedName)) {
-              const packsToAdd = Math.max(1, Math.ceil(req.quantity / added.pack));
+              const packsToAdd = Math.max(1, Math.ceil(req.quantity / productBase(added).packSize));
               const member = room.members.find((m) => m.flat === req.flat);
               if (member) member.packs[idx] = (member.packs[idx] || 0) + packsToAdd;
               req.status = "confirmed";
               req.productIndex = idx;
               req.unitPrice = added.retail;
-              req.decisionNote = "Available at ₹" + added.retail + " per " + added.pack + " " + added.unit;
+              req.decisionNote = "Available at " + formatDualPrice(toBaseRate(added.retail, added), added, (v) => "₹" + v.toLocaleString("en-IN"));
               req.decidedAt = now;
               req.seen = false;
             }

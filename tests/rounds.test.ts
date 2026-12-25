@@ -16,7 +16,7 @@ test("expired rounds freeze totals and prices once", () => {
   state.round.deadline = Date.now() - 1;
   assert.ok(refresh(state));
   assert.equal(state.round.status, "Closed");
-  assert.equal(state.round.rates?.[0], 440);
+  assert.equal(state.round.rates?.[0], 450);
   state.members[0].packs[0] = 0;
   assert.equal(state.round.orders?.[0].packs[0], 20);
   assert.equal(refresh(state), false);
@@ -63,7 +63,7 @@ test("compile confirmed orders, reopen, hand out bags and archive safely", async
     packs: [1, 0, 0, 1, 0, 0],
   });
   const { rates, counts, bill, flats } = compile(group.members);
-  assert.equal(rates[0], 470);
+  assert.equal(rates[0], 450);
   assert.equal(sum(flats.map((f) => bill(f.packs))), bill(counts));
   assert.equal((await call("plan", config)).next.pickup, "Lobby");
   assert.ok((await call("newRound", config)).error);
@@ -79,7 +79,7 @@ test("compile confirmed orders, reopen, hand out bags and archive safely", async
   await call("collect", { flat: "B2", done: true });
   assert.equal((await call("finish")).round.status, "Completed");
   const fresh = await call("newRound", config);
-  assert.equal(fresh.history[0].rates[0], 470);
+  assert.equal(fresh.history[0].rates[0], 450);
   assert.equal(fresh.history[0].orders.length, 2);
   assert.equal(fresh.round.id, 2);
   assert.equal(compile(fresh.members).flats.length, 0);

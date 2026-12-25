@@ -118,11 +118,16 @@ export function manage(s: State, b: any) {
       );
       ensure(
         s.members.every((m) =>
-          m.packs.every((n, i) => !n || s.shop.products[i].active),
+          m.packs.every((n, i) => !n || s.shop.products[i]?.active),
         ),
         "Restore hidden products first.",
       );
-      s.round = { ...first(), ...config(), id: r.id };
+      delete r.rates;
+      delete r.catalog;
+      delete r.orders;
+      delete r.closedAt;
+      delete r.prepared;
+      Object.assign(r, config(), { status: "Open", collected: [] });
       break;
     case "pack":
       ensure(

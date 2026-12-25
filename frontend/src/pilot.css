@@ -498,6 +498,8 @@
 .tier-table button { color: var(--green); font-weight: 700; font-size: 13px; }
 .tier-edit-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .tier-margin { font-size: 13px; font-weight: 700; color: var(--green); }
+.tier-preview { font-size: 13px; font-weight: 600; color: var(--ink); }
+.line-saved { color: var(--green); font-weight: 700; }
 .tier-warn { font-size: 13px; font-weight: 700; color: #b91c1c !important; }
 .merchant-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 14px 0 18px; }
 .merchant-metrics > div { background: var(--sage); padding: 14px 16px; border-radius: 14px; }
