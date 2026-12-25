@@ -286,7 +286,8 @@ export function Invite({ room, close }: { room: Room; close: () => void }) {
   )
 }
 export function Receipt({ room, shop }: { room: Room; shop: () => void }) {
-  const cart = room.members.find((m) => m.flat === room.flat)!.packs
+  const me = room.members.find((m) => m.flat === room.flat)!
+  const cart = me.packs
   const goods = room.round.catalog ?? room.shop.products
   const { bill, saved: savings, rates } = compile(room.members, room.round.rates, goods)
   const requests = (room.round.requests ?? []).filter((r) => r.flat === room.flat)
@@ -295,67 +296,97 @@ export function Receipt({ room, shop }: { room: Room; shop: () => void }) {
   const declined = requests.filter((r) => r.status === 'declined')
   const extra = extraBill(requests, room.flat)
   const total = bill(cart) + extra
+  const paid = room.round.payments?.[room.flat] === 'Paid'
+  const dateLabel = new Date(room.round.closedAt ?? Date.now()).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
   return (
     <section className="receipt panel">
-      <small className="kicker">
-        {room.store} · Flat {room.flat}
-      </small>
-      {!sum(cart) && !confirmedOneTime.length && !waiting.length && !declined.length ? (
-        <>
-          <h2>No order yet</h2>
-          {room.round.status === 'Open' && (
-            <button className="btn" onClick={shop}>
-              Shop groceries
-            </button>
-          )}
-        </>
-      ) : (
-        <>
+      <div className="receipt-head">
+        <div>
+          <small className="kicker">
+            {room.store} · {room.name}
+          </small>
           <h2>
             {room.round.collected.includes(room.flat)
               ? 'Collected'
               : room.packed
                 ? 'Ready for collection'
                 : total > 0
-                  ? 'Order confirmed'
+                  ? 'Order bill'
                   : 'Waiting for store'}
           </h2>
-          <p>
-            <Check size={18} />{' '}
+          <p className="receipt-meta">
+            {me.name} · Flat {room.flat} · Round #{room.round.id} ({room.round.title}) · {dateLabel}
+          </p>
+        </div>
+        {total > 0 && (
+          <span className={'status-tag ' + (paid ? 'confirmed' : 'unlisted')}>
+            {paid ? 'Paid' : 'Pay on delivery'}
+          </span>
+        )}
+      </div>
+      {!sum(cart) && !confirmedOneTime.length && !waiting.length && !declined.length ? (
+        <>
+          <p>No items in this round yet.</p>
+          {room.round.status === 'Open' && (
+            <button className="btn no-print" onClick={shop}>
+              Shop groceries
+            </button>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="receipt-status">
+            <Check size={17} />{' '}
             {room.packed
               ? room.round.collected.includes(room.flat)
                 ? 'Collection confirmed.'
                 : 'Collect your bag at ' + room.round.pickup + '.'
               : room.round.status === 'Closed'
                 ? 'Prices are locked. Waiting for packing.'
-                : 'Waiting for the kirana to pack your order. Prices update with group demand.'}
+                : 'Prices update automatically as neighbours join.'}
           </p>
-          {cart.map(
-            (n, i) =>
-              n > 0 && (
-                <div className="line" key={i}>
-                  <Art product i={i} />
-                  <div>
-                    {goods[i].name}
-                    <small>
-                      {n} × {money(rates[i])}
-                    </small>
-                  </div>
-                  <b>{money(n * rates[i])}</b>
-                </div>
-              ),
-          )}
-          {confirmedOneTime.map((r) => (
-            <div className="line" key={r.id}>
-              <div>
-                {r.itemName} <span className="status-tag confirmed">Confirmed</span>
-                <small>
-                  {r.quantity} {r.unit} · Available at {money(r.unitPrice || 0)} per {r.unit}
-                </small>
-              </div>
-              <b>{money(Math.round(r.quantity * (r.unitPrice || 0)))}</b>
+          <div className="receipt-table">
+            <div className="receipt-row receipt-cols">
+              <span>Item</span>
+              <span>Qty</span>
+              <span>Rate</span>
+              <span>Amount</span>
             </div>
-          ))}
+            {cart.map(
+              (n, i) =>
+                n > 0 && (
+                  <div className="receipt-row" key={i}>
+                    <span className="receipt-item">
+                      <Art product i={i} />
+                      <span>
+                        {goods[i].name}
+                        <small>{goods[i].pack} {goods[i].unit}</small>
+                      </span>
+                    </span>
+                    <span>{n}</span>
+                    <span>{money(rates[i])}</span>
+                    <b>{money(n * rates[i])}</b>
+                  </div>
+                ),
+            )}
+            {confirmedOneTime.map((r) => (
+              <div className="receipt-row" key={r.id}>
+                <span className="receipt-item">
+                  <span>
+                    {r.itemName} <span className="status-tag confirmed">Confirmed</span>
+                    <small>{r.quantity} {r.unit} (one-time)</small>
+                  </span>
+                </span>
+                <span>{r.quantity} {r.unit}</span>
+                <span>{money(r.unitPrice || 0)}</span>
+                <b>{money(Math.round(r.quantity * (r.unitPrice || 0)))}</b>
+              </div>
+            ))}
+          </div>
           {!!waiting.length && (
             <div className="waiting-group">
               <h4>Waiting for store (excluded from total)</h4>
@@ -388,29 +419,37 @@ export function Receipt({ room, shop }: { room: Room; shop: () => void }) {
               ))}
             </div>
           )}
-          <div className="line">
-            Retail price<b>{money(total + savings(cart))}</b>
+          <div className="receipt-totals">
+            <div className="line">
+              <span>Retail price</span>
+              <span>{money(total + savings(cart))}</span>
+            </div>
+            <div className="line savings-line">
+              <span>Society savings</span>
+              <b>−{money(savings(cart))}</b>
+            </div>
+            <div className="line grand-total">
+              <span>{room.access ? 'Order total' : 'Total · Demo bill'}</span>
+              <b>{money(total)}</b>
+            </div>
           </div>
-          <div className="line">
-            Your savings<b>{money(savings(cart))}</b>
+          <div className="no-print">
+            {room.rehearsal ? (
+              <small>Practice bill · Payments disabled</small>
+            ) : total > 0 ? (
+              <Payment room={room} amount={total} />
+            ) : null}
+            <div className="inline-actions">
+              <button className="btn secondary" onClick={() => window.print()}>
+                <Printer size={18} /> Print bill
+              </button>
+              {room.round.status === 'Open' && (
+                <button className="btn" onClick={shop}>
+                  Edit order
+                </button>
+              )}
+            </div>
           </div>
-          <div className="line">
-            {room.access ? 'Order total' : 'Total · Demo bill'}
-            <b>{money(total)}</b>
-          </div>
-          {room.rehearsal ? (
-            <small>Practice bill · Payments disabled</small>
-          ) : total > 0 ? (
-            <Payment room={room} amount={total} />
-          ) : null}
-          <button className="btn secondary" onClick={() => window.print()}>
-            <Printer /> Print bill
-          </button>{' '}
-          {room.round.status === 'Open' && (
-            <button className="btn" onClick={shop}>
-              Edit order
-            </button>
-          )}
         </>
       )}
     </section>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Bell, CalendarClock, MessageCircle, Minus, Plus, ReceiptText, ShoppingBasket } from 'lucide-react'
 import type { Room, RequestData } from './community'
-import { compile, extraBill, when } from './buying'
+import { compile, when } from './buying'
 import { money, sum } from './round'
 import { Art } from './Shared'
 import { Chat, Receipt } from './Neighbourhood'
@@ -15,7 +15,6 @@ export default function Resident({ room, send }: Props) {
   const { bill, saved, rates } = compile(room.members, room.round.rates, goods)
   const current = room.round
   const past = room.history.filter((round) => round.orders?.some((order) => order.flat === room.flat))
-  const paid = current.payments?.[room.flat] === 'Paid'
   const editing = current.status === 'Open'
   const requests = (current.requests ?? []).filter((r) => r.flat === room.flat)
   const waiting = requests.filter((r) => r.status === 'unlisted')
@@ -25,7 +24,6 @@ export default function Resident({ room, send }: Props) {
   )
   const declined = requests.filter((r) => r.status === 'declined')
   const unreadUpdates = requests.filter((r) => r.status !== 'unlisted' && !r.seen)
-  const totalBill = bill(mine.packs) + extraBill(requests, room.flat)
   useEffect(() => {
     if (page === 'chat') document.querySelector('.resident-workspace .simple-nav')?.scrollIntoView({ block: 'start' })
   }, [page])
@@ -157,15 +155,7 @@ export default function Resident({ room, send }: Props) {
             {!!past.length && <><h3>Past rounds</h3>{past.map((round) => <div className="line" key={round.id}><span>{round.title}</span><span>{round.status}</span></div>)}</>}
           </section>
         )}
-        {page === 'bills' && (
-          <section className="panel simple-list">
-            <small>Flat {room.flat} · {room.store}</small><h2>This round bill</h2>
-            <div className="line"><span>Items total</span><b>{money(totalBill)}</b></div>
-            <div className="line"><span>Your savings</span><b>{money(saved(mine.packs))}</b></div>
-            <div className="payment-choice"><strong>{paid ? 'Paid' : 'Cash on delivery'}</strong><span>{paid ? 'Payment recorded by the coordinator.' : 'Pay by UPI at delivery or choose cash on delivery.'}</span></div>
-            <Receipt room={room} shop={() => setPage('orders')} />
-          </section>
-        )}
+        {page === 'bills' && <Receipt room={room} shop={() => setPage('orders')} />}
       </div>
     </section>
   )
