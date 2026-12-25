@@ -11,8 +11,10 @@ export default function SimpleCoordinator({ room, send }: Props) {
   const [savedNotice, setSavedNotice] = useState('')
   const round = room.round
   const goods = round.catalog ?? room.shop.products
-  const { counts, flats, bill, products, rates } = compile(round.orders ?? room.members, round.rates, goods)
+  const { counts, flats, bill, saved, products, rates } = compile(round.orders ?? room.members, round.rates, goods)
   const requests = round.requests ?? []
+  const roundValue = bill(counts) + extraBill(requests)
+  const roundSavings = saved(counts)
   const pendingRequests = requests.filter((r) => r.status === 'unlisted')
   const pendingApprovals = room.members.filter((m) => m.flat !== '*' && m.approved === false).length
   const hasActivePayment = Object.values(round.payments ?? {}).some((s) => s !== 'Expired')
@@ -68,12 +70,25 @@ export default function SimpleCoordinator({ room, send }: Props) {
       </div></section>
       <section className="panel simple-stat"><small>Flats ordered</small><h3>{flats.length}</h3></section>
       <section className="panel simple-stat"><small>Items requested</small><h3>{sum(counts)} packs</h3></section>
+      <section className="panel simple-stat"><small>Round value</small><h3>{money(roundValue)}</h3></section>
+      <section className="panel simple-stat"><small>Round savings</small><h3>{money(roundSavings)}</h3></section>
     </div>}
     {page === 'round' && <section className="panel simple-list">
       <div className="section-head"><div><small>Round view</small><h2>{round.title}</h2></div><a href={csv} download={'round-' + round.id + '.csv'}><Download size={16} /> Export</a></div>
       {round.status === 'Open' && <form className="simple-form" onSubmit={async (event) => { event.preventDefault(); setSavedNotice(''); const data = Object.fromEntries(new FormData(event.currentTarget)); const deadline = new Date(String(data.deadline)).getTime(); if (await send({ action: 'editRound', title: round.title, pickup: round.pickup, ...data, deadline })) setSavedNotice('Saved · ' + when(deadline)) }}><label>Round name<input required name="title" maxLength={64} defaultValue={round.title} /></label><label>Collection point<input required name="pickup" maxLength={80} defaultValue={round.pickup} /></label><label>Cut-off<input name="deadline" type="datetime-local" defaultValue={new Date(round.deadline - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} /></label><button className="btn" disabled={busy}>Save cut-off</button>{savedNotice && <span className="added-pill" role="status"><Check size={15} /> {savedNotice}</span>}</form>}
       <h3>Master list by category</h3>
-      {products.map((index) => <div className="line" key={goods[index].name}><span>{goods[index].category} · {goods[index].name}</span><b>{counts[index]} packs</b></div>)}
+      {products.map((index) => {
+        const itemSavings = Math.round(counts[index] * (goods[index].retail - rates[index]))
+        return (
+          <div className="line" key={goods[index].name}>
+            <span>
+              {goods[index].category} · {goods[index].name}
+              <small>{money(rates[index])}/{goods[index].unit}{itemSavings > 0 ? ` · Saved ${money(itemSavings)}` : ''}</small>
+            </span>
+            <b>{counts[index]} {goods[index].unit}</b>
+          </div>
+        )
+      })}
       {!!pendingRequests.length && (
         <div className="waiting-group">
           <h3>Pending store confirmation</h3>

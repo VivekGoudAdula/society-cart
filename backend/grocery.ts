@@ -463,6 +463,10 @@ export async function extract(
           g.pack;
     const packs =
       compatible && Number.isInteger(n) && n > 0 && n <= 999 ? n : 0;
+    const normalizedQty =
+      compatible && Number.isFinite(n) && n > 0 && n <= 999
+        ? Number(n.toFixed(3))
+        : undefined;
     const avail = availableStock ? (availableStock[product] ?? g.stock) : g.stock;
     const lowStock = Boolean(availableStock && packs > 0 && (avail <= 0 || packs > avail));
     const finalCandidates =
@@ -487,6 +491,7 @@ export async function extract(
       source,
       product,
       packs,
+      ...(normalizedQty ? { quantity: normalizedQty } : {}),
       issue:
         !amount || unit === "unspecified"
           ? "missing"

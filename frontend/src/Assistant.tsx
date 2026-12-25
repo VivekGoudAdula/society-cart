@@ -4,7 +4,8 @@ import { Check, Sparkles, Send, LoaderCircle, X, ArrowRight } from 'lucide-react
 import type { Room } from './community'
 import { Art } from './Shared'
 import { combine, type Extraction, type Match } from './grocery'
-import { sum } from './round'
+import { compile, tierProgress } from './buying'
+import { money, sum } from './round'
 
 const samples = [
   ['English', 'Please add 5 kg basmati rice, 2 kg atta and 1 L milk'],
@@ -85,6 +86,7 @@ export default function Assistant({ room, initial, initialResult, limits, apply,
       wait(false)
     }
   }
+  const { counts: roundCounts } = compile(room.members, room.round.rates, goods)
   const rows = result?.items || []
   const catalogueRows = rows.filter((r) => !(r.issue === 'unknown' && r.product < 0))
   const unlistedRows = rows.filter((r) => r.issue === 'unknown' && r.product < 0)
@@ -211,22 +213,26 @@ export default function Assistant({ room, initial, initialResult, limits, apply,
                 {!!row.candidates?.length && (
                   <div className="candidate-chips">
                     <span>Did you mean:</span>
-                    {row.candidates.map((cid) => (
-                      <button
-                        key={cid}
-                        type="button"
-                        onClick={() =>
-                          change(i, {
-                            ...row,
-                            product: cid,
-                            issue: row.packs > 0 ? '' : 'missing',
-                            candidates: undefined,
-                          })
-                        }
-                      >
-                        {goods[cid].name}
-                      </button>
-                    ))}
+                    {row.candidates.map((cid) => {
+                      const prog = tierProgress(goods[cid], roundCounts[cid] || 0)
+                      return (
+                        <button
+                          key={cid}
+                          type="button"
+                          onClick={() =>
+                            change(i, {
+                              ...row,
+                              product: cid,
+                              issue: row.packs > 0 ? '' : 'missing',
+                              candidates: undefined,
+                            })
+                          }
+                        >
+                          {goods[cid].name} · {money(prog.currentRate)}/{goods[cid].unit}
+                          {prog.nextTier ? ` (${prog.remaining} ${goods[cid].unit} → ${money(prog.nextTier.rate)})` : ''}
+                        </button>
+                      )
+                    })}
                   </div>
                 )}
                 {row.stockState === 'low_or_out_of_stock' && sub && row.substitute !== undefined && (

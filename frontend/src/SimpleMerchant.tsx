@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { BarChart3, Boxes, Check, History, PackagePlus, Store } from 'lucide-react'
+import { BarChart3, Boxes, Check, History, PackagePlus, Pencil, Plus, Store, Trash2 } from 'lucide-react'
 import type { Room, RequestData } from './community'
-import { compile, extraBill, when, type UnlistedRequest } from './buying'
+import { compile, extraBill, tierProgress, when, type UnlistedRequest } from './buying'
 import { money, sum } from './round'
-import { EXTRA_KIRANA_ITEMS, type Product } from './catalog'
+import { EXTRA_KIRANA_ITEMS, suggestTiers, type Product } from './catalog'
 
 type Props = { room: Room; send: (body: RequestData) => Promise<boolean>; memberships?:{token:string;code:string;label:string}[]; switchMembership?:(token:string)=>void }
 type GroupedUnlisted = {
@@ -48,16 +48,99 @@ function groupUnlisted(room: Room): GroupedUnlisted[] {
 export default function SimpleMerchant({ room, send, memberships, switchMembership }: Props) {
   const [page, setPage] = useState<'catalogue' | 'stock' | 'rounds' | 'fulfilment' | 'history'>('catalogue')
   const [busy, setBusy] = useState(false)
-  const [adding, setAdding] = useState(false)
+  const [editingIndex, setEditingIndex] = useState<number | null>(null)
+  const [formError, setFormError] = useState('')
+  const [draftName, setDraftName] = useState('')
+  const [draftCategory, setDraftCategory] = useState('Groceries')
+  const [draftPack, setDraftPack] = useState('1')
+  const [draftUnit, setDraftUnit] = useState('kg')
+  const [draftRetail, setDraftRetail] = useState('')
+  const [draftCost, setDraftCost] = useState('')
+  const [draftStock, setDraftStock] = useState('20')
+  const [draftSteps, setDraftSteps] = useState<{ min: string; rate: string }[]>([])
   const [query, setQuery] = useState('')
   const [activeGroup, setActiveGroup] = useState<{ key: string; mode: 'catalogue' | 'source' } | null>(null)
   const { shop, round } = room
   const goods = round.catalog ?? shop.products
-  const { counts, products, flats, bill } = compile(round.orders ?? room.members, round.rates, goods)
+  const { counts, rates, products, flats, bill, saved } = compile(round.orders ?? room.members, round.rates, goods)
   const unlistedGroups = round.status === 'Open' ? groupUnlisted(room) : []
   const missingStarterCount = EXTRA_KIRANA_ITEMS.filter((item) => !shop.products.some((p) => p.name.toLowerCase() === item.name.toLowerCase())).length
-  const visibleCatalogue = shop.products.filter((p) => !query.trim() || (p.name + ' ' + p.category).toLowerCase().includes(query.trim().toLowerCase()))
+  const visibleCatalogue = shop.products
+    .map((p, index) => ({ p, index }))
+    .filter(({ p }) => !query.trim() || (p.name + ' ' + p.category).toLowerCase().includes(query.trim().toLowerCase()))
+  const roundRevenue = bill(counts) + extraBill(round.requests)
+  const roundSavings = saved(counts)
+  const hasAnyCost = products.some((i) => goods[i].costPrice !== undefined)
+  const roundMargin = sum(
+    products.map((i) =>
+      goods[i].costPrice !== undefined ? Math.round(counts[i] * (rates[i] - (goods[i].costPrice || 0))) : 0,
+    ),
+  )
   const run = async (body: RequestData) => { setBusy(true); const ok = await send(body); setBusy(false); return ok }
+  function openProductForm(index: number) {
+    setFormError('')
+    setEditingIndex(index)
+    const existing = shop.products[index]
+    if (existing) {
+      setDraftName(existing.name)
+      setDraftCategory(existing.category)
+      setDraftPack(String(existing.pack))
+      setDraftUnit(existing.unit)
+      setDraftRetail(String(existing.retail))
+      setDraftCost(existing.costPrice !== undefined ? String(existing.costPrice) : '')
+      setDraftStock(String(existing.stock))
+      setDraftSteps(existing.steps.map((s) => ({ min: String(s.min), rate: String(s.rate) })))
+    } else {
+      setDraftName('')
+      setDraftCategory('Groceries')
+      setDraftPack('1')
+      setDraftUnit('kg')
+      setDraftRetail('100')
+      setDraftCost('')
+      setDraftStock('25')
+      setDraftSteps(suggestTiers(100).map((s) => ({ min: String(s.min), rate: String(s.rate) })))
+    }
+  }
+  async function saveProductForm(event: React.FormEvent) {
+    event.preventDefault()
+    if (editingIndex === null) return
+    setFormError('')
+    const retail = Number(draftRetail)
+    const pack = Number(draftPack)
+    const stock = Number(draftStock)
+    const cost = draftCost.trim() === '' ? undefined : Number(draftCost)
+    if (!Number.isSafeInteger(retail) || retail < 1) return setFormError('Enter a valid whole-rupee retail price.')
+    if (cost !== undefined && (!Number.isSafeInteger(cost) || cost < 0)) return setFormError('Enter a valid whole-rupee cost price.')
+    const parsedSteps: { min: number; rate: number }[] = []
+    let prevMin = 1
+    let prevRate = retail
+    for (const row of draftSteps) {
+      const min = Number(row.min)
+      const rate = Number(row.rate)
+      if (!Number.isSafeInteger(min) || min <= prevMin) return setFormError('Tier quantities must be whole numbers in ascending order (above 1).')
+      if (!Number.isSafeInteger(rate) || rate < 1 || rate > prevRate) return setFormError('Tier prices must not increase as quantity increases.')
+      parsedSteps.push({ min, rate })
+      prevMin = min
+      prevRate = rate
+    }
+    const existing = shop.products[editingIndex]
+    const product: Product = {
+      name: draftName.trim(),
+      category: draftCategory.trim() || 'Groceries',
+      pack,
+      unit: draftUnit,
+      retail,
+      ...(cost !== undefined ? { costPrice: cost } : {}),
+      stock,
+      threshold: existing?.threshold ?? 5,
+      active: existing ? existing.active : true,
+      words: existing?.words ?? draftName.trim().toLowerCase(),
+      steps: parsedSteps,
+    }
+    if (await run({ action: 'product', index: editingIndex, revision: shop.revision, product })) {
+      setEditingIndex(null)
+    }
+  }
   return <section className="simple-workspace merchant-workspace">
     <nav className="simple-nav" aria-label="Store owner pages">
       <button aria-pressed={page === 'catalogue'} onClick={() => setPage('catalogue')}><Store size={17} /> Catalogue</button>
@@ -72,13 +155,87 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
         {!!room.history.length && <span className="nav-badge subtle">{room.history.length}</span>}
       </button>
     </nav>
-    {page === 'catalogue' && <section className="panel simple-list"><div className="section-head"><div><small>Catalogue ({shop.products.length} items)</small><h2>Products and bulk prices</h2></div><div className="inline-actions">{missingStarterCount > 0 && <button className="btn secondary" disabled={busy} onClick={() => run({ action: 'seedCatalogue', revision: shop.revision })}>Load {missingStarterCount} kirana groceries</button>}<button className="btn" onClick={() => setAdding(true)}><PackagePlus size={17} /> Add item</button></div></div>
+    {page === 'catalogue' && <section className="panel simple-list"><div className="section-head"><div><small>Catalogue ({shop.products.length} items)</small><h2>Products and bulk prices</h2></div><div className="inline-actions">{missingStarterCount > 0 && <button className="btn secondary" disabled={busy} onClick={() => run({ action: 'seedCatalogue', revision: shop.revision })}>Load {missingStarterCount} kirana groceries</button>}<button className="btn" onClick={() => openProductForm(shop.products.length)}><PackagePlus size={17} /> Add item</button></div></div>
       <div className="simple-form"><label style={{ flex: 1 }}>Search inventory<input placeholder="Search by item or category (e.g. dal, oil, spices)…" value={query} onChange={(e) => setQuery(e.target.value)} /></label></div>
-      {adding && <form className="simple-form item-form" onSubmit={(event) => { event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget)); const product: Product = { name: String(data.name), category: String(data.category), pack: Number(data.pack), unit: String(data.unit), retail: Number(data.retail), stock: Number(data.stock), threshold: 5, active: true, words: String(data.name).toLowerCase(), steps: Number(data.bulkMin) && Number(data.bulkPrice) ? [{ min: Number(data.bulkMin), rate: Number(data.bulkPrice) }] : [] }; run({ action: 'product', index: shop.products.length, revision: shop.revision, product }).then(() => setAdding(false)) }}><label>Item<input required name="name" maxLength={50} /></label><label>Brand or category<input required name="category" defaultValue="Groceries" maxLength={32} /></label><label>Pack size<input required type="number" name="pack" min="0.001" step="0.001" defaultValue="1" /></label><label>Unit<select name="unit"><option>kg</option><option>L</option><option>pc</option><option>g</option><option>ml</option></select></label><label>Retail ₹<input required type="number" name="retail" min="1" /></label><label>Stock<input required type="number" name="stock" min="0" /></label><label>Bulk from packs<input type="number" name="bulkMin" min="2" /></label><label>Bulk price ₹<input type="number" name="bulkPrice" min="1" /></label><button className="btn" disabled={busy}>Save item</button><button type="button" onClick={() => setAdding(false)}>Cancel</button></form>}
-      {visibleCatalogue.map((item) => <div className="line" key={item.name}><span>{item.name} · {item.pack} {item.unit}<small>{item.category} · {item.stock} in stock</small></span><span>{item.steps.map((step) => step.min + '+ ' + money(step.rate)).join(' · ') || money(item.retail)}</span></div>)}</section>}
+      {editingIndex !== null && (
+        <form className="simple-form tier-editor-form" onSubmit={saveProductForm}>
+          <div className="item-form" style={{ width: '100%' }}>
+            <label>Item<input required maxLength={50} value={draftName} onChange={(e) => setDraftName(e.target.value)} /></label>
+            <label>Category<input required maxLength={32} value={draftCategory} onChange={(e) => setDraftCategory(e.target.value)} /></label>
+            <label>Pack size<input required type="number" min="0.001" step="0.001" value={draftPack} onChange={(e) => setDraftPack(e.target.value)} /></label>
+            <label>Unit<select value={draftUnit} onChange={(e) => setDraftUnit(e.target.value)}><option>kg</option><option>L</option><option>pc</option><option>g</option><option>ml</option></select></label>
+            <label>Retail ₹<input required type="number" min="1" value={draftRetail} onChange={(e) => setDraftRetail(e.target.value)} /></label>
+            <label>Cost price ₹ (private)<input type="number" min="0" placeholder="Optional" value={draftCost} onChange={(e) => setDraftCost(e.target.value)} /></label>
+            {editingIndex === shop.products.length && <label>Stock<input required type="number" min="0" value={draftStock} onChange={(e) => setDraftStock(e.target.value)} /></label>}
+          </div>
+          <div className="tier-table">
+            <div className="section-head" style={{ width: '100%' }}>
+              <strong>Group price tiers</strong>
+              <div className="inline-actions">
+                <button type="button" onClick={() => setDraftSteps(suggestTiers(Number(draftRetail)).map((s) => ({ min: String(s.min), rate: String(s.rate) })))}>Suggest −7% / −12%</button>
+                <button type="button" onClick={() => setDraftSteps((prev) => [...prev, { min: String((Number(prev.at(-1)?.min || 5)) + 10), rate: String(Math.max(1, Number(prev.at(-1)?.rate || draftRetail) - 2)) }])}><Plus size={14} /> Add tier</button>
+              </div>
+            </div>
+            {draftCost.trim() !== '' && Number(draftRetail) < Number(draftCost) && (
+              <p className="tier-warn">Retail price ({money(Number(draftRetail))}) is below cost price ({money(Number(draftCost))}).</p>
+            )}
+            {draftSteps.map((row, idx) => {
+              const rate = Number(row.rate)
+              const cost = draftCost.trim() === '' ? undefined : Number(draftCost)
+              const margin = cost !== undefined && Number.isFinite(rate) ? rate - cost : undefined
+              const pct = margin !== undefined && rate > 0 ? Math.round((margin / rate) * 100) : undefined
+              return (
+                <div className="tier-edit-row" key={idx}>
+                  <label>Min qty ({draftUnit})<input type="number" min="2" required value={row.min} onChange={(e) => setDraftSteps((prev) => prev.map((r, j) => (j === idx ? { ...r, min: e.target.value } : r)))} /></label>
+                  <label>Price ₹/{draftUnit}<input type="number" min="1" required value={row.rate} onChange={(e) => setDraftSteps((prev) => prev.map((r, j) => (j === idx ? { ...r, rate: e.target.value } : r)))} /></label>
+                  {margin !== undefined && (
+                    <span className={margin < 0 ? 'tier-warn' : 'tier-margin'}>
+                      {margin < 0 ? `Below cost (${money(margin)})` : `Margin ${money(margin)} (${pct}%)`}
+                    </span>
+                  )}
+                  <button type="button" aria-label="Remove tier" className="danger-link" onClick={() => setDraftSteps((prev) => prev.filter((_, j) => j !== idx))}><Trash2 size={15} /></button>
+                </div>
+              )
+            })}
+          </div>
+          {formError && <p className="tier-warn" role="alert">{formError}</p>}
+          <div className="inline-actions">
+            <button className="btn" disabled={busy}>Save item</button>
+            <button type="button" onClick={() => setEditingIndex(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
+      {visibleCatalogue.map(({ p: item, index }) => <div className="line" key={item.name}><span>{item.name} · {item.pack} {item.unit}<small>{item.category} · {item.stock} in stock{item.costPrice !== undefined ? ` · Cost ${money(item.costPrice)}` : ''}</small></span><span className="inline-actions" style={{ marginTop: 0 }}><span>{money(item.retail)}{item.steps.length ? ' · ' + item.steps.map((step) => step.min + '+ ' + money(step.rate)).join(' · ') : ''}</span><button type="button" onClick={() => openProductForm(index)}><Pencil size={14} /> Edit</button></span></div>)}</section>}
     {page === 'stock' && <section className="panel simple-list"><small>Stock across all societies</small><h2>Available</h2>{shop.products.map((item, index) => { const remaining = item.stock - (room.otherReserved?.[index] || 0) - (room.packed ? 0 : counts[index] || 0); return <div className="stock-simple" key={item.name}><span>{item.name}</span><b>{remaining} packs</b><small className={remaining <= item.threshold ? 'warning' : ''}>{remaining <= 0 ? 'Out of stock' : remaining <= item.threshold ? 'Low stock' : 'Available'}</small></div> })}</section>}
     {page === 'rounds' && <section className="panel simple-list"><small>Incoming round</small>
-      {!room.storeCode && !room.round.requests?.length ? <><h2>Connected societies</h2>{memberships?.filter(p=>p.token!==room.token).map(p=><button className="role-row" key={p.token} onClick={()=>switchMembership?.(p.token)}>{p.label} · View round</button>)}<p>Share store code <strong>{room.code}</strong> with the society coordinator. Linked societies appear here.</p></> : <><h2>{room.name} · {round.title}</h2><p>{flats.length} flats · {sum(counts)} packs · {money(bill(counts) + extraBill(round.requests))}</p>{products.map((index) => <div className="demand-row" key={goods[index].name}><span>{goods[index].name}</span><div><i style={{ width: Math.min(100, counts[index] / Math.max(1, shop.products[index].stock) * 100) + '%' }} /></div><b>{counts[index]} / {shop.products[index].stock}</b><small>{counts[index] > shop.products[index].stock ? 'Reorder now' : shop.products[index].stock - counts[index] <= shop.products[index].threshold ? 'Consider reorder' : 'Stock covered'}</small></div>)}</>}
+      {!room.storeCode && !products.length && !room.round.requests?.length ? <><h2>Connected societies</h2>{memberships?.filter(p=>p.token!==room.token).map(p=><button className="role-row" key={p.token} onClick={()=>switchMembership?.(p.token)}>{p.label} · View round</button>)}<p>Share store code <strong>{room.code}</strong> with the society coordinator. Linked societies appear here.</p></> : <><h2>{room.name} · {round.title}</h2>
+      <div className="merchant-metrics">
+        <div><small>Round revenue</small><b>{money(roundRevenue)}</b></div>
+        <div><small>Savings given to residents</small><b>{money(roundSavings)}</b></div>
+        {hasAnyCost && <div><small>Margin</small><b className={roundMargin < 0 ? 'tier-warn' : ''}>{money(roundMargin)}</b></div>}
+      </div>
+      <p>{flats.length} flats · {sum(counts)} packs</p>
+      {products.map((index) => {
+        const g = goods[index]
+        const prog = tierProgress(g, counts[index])
+        const itemRev = Math.round(counts[index] * rates[index])
+        const itemMargin = g.costPrice !== undefined ? Math.round(counts[index] * (rates[index] - g.costPrice)) : undefined
+        return (
+          <div className="demand-row merchant-demand-row" key={g.name}>
+            <span>
+              <strong>{g.name}</strong>
+              <small>
+                Tier {prog.currentTierMin}+ ({money(rates[index])}/{g.unit}) · Rev {money(itemRev)}
+                {itemMargin !== undefined ? ` · Margin ${money(itemMargin)}` : ''}
+                {prog.nextTier ? ` · ${prog.remaining} ${g.unit} to next tier (${money(prog.nextTier.rate)})` : ' · Top tier'}
+              </small>
+            </span>
+            <div><i style={{ width: Math.min(100, counts[index] / Math.max(1, shop.products[index].stock) * 100) + '%' }} /></div>
+            <b>{counts[index]} / {shop.products[index].stock}</b>
+            <small>{counts[index] > shop.products[index].stock ? 'Reorder now' : shop.products[index].stock - counts[index] <= shop.products[index].threshold ? 'Consider reorder' : 'Stock covered'}</small>
+          </div>
+        )
+      })}</>}
       {!!unlistedGroups.length && (
         <div className="unlisted-section">
           <div className="section-head">

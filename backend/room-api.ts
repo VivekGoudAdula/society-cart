@@ -659,7 +659,7 @@ export function roomApi(
       check(
         Array.isArray(packs) &&
           packs.length === goods.length &&
-          packs.every((n) => Number.isInteger(n) && n >= 0),
+          packs.every((n) => Number.isFinite(n) && n >= 0 && n <= 10000 && Math.round(n * 1000) === Number((n * 1000).toFixed(0))),
         "Invalid bag.",
       );
       check(
@@ -669,11 +669,11 @@ export function roomApi(
       const other = room.members.filter((m) => m !== me);
       goods.forEach((g, i) =>
         check(
-          packs[i] + sum(other.map((m) => m.packs[i])) + (otherReserved[i]||0) <= g.stock,
+          Math.round((packs[i] + sum(other.map((m) => m.packs[i])) + (otherReserved[i]||0)) * 1000) <= g.stock * 1000,
           "Stock changed. Reduce " + g.name + " and try again.",
         ),
       );
-      me.packs = packs;
+      me.packs = packs.map((n) => Number(n.toFixed(3)));
     } else if (!["join", "create", "read"].includes(action)) {
       manage(room, body);
     }
@@ -702,6 +702,13 @@ export function roomApi(
       merchant,
       approved,
     }));
+    if (database && accountRole !== "merchant") {
+      room.shop.products = room.shop.products.map(({ costPrice: _c, ...rest }) => rest);
+      for (const round of [room.round, ...room.history]) {
+        if (round.catalog)
+          round.catalog = round.catalog.map(({ costPrice: _c, ...rest }) => rest);
+      }
+    }
     if (database && accountRole === "resident") {
       const mine = me.flat;
       const totals = goods.map((_, i) =>

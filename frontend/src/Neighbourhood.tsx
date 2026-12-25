@@ -1,11 +1,11 @@
 import Payment from './Payment'
-import { compile, extraBill } from './buying'
+import { compile, extraBill, tierProgress } from './buying'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, Send, Printer, ShoppingBasket, UsersRound } from 'lucide-react'
 import { Art, Dialog } from './Shared'
 import type { Room, RequestData } from './community'
 import { money, parseMessage, sum } from './round'
-import { combine, type Extraction, type Match } from './grocery'
+import { type Extraction, type Match } from './grocery'
 import Assistant from './Assistant'
 import './assistant.css'
 
@@ -52,18 +52,37 @@ export function Chat({ room, send, add }: Props) {
     const parts: string[] = []
     const mine = room.members.find((m) => m.flat === room.flat)
     if (mine && sum(counts) > 0) {
+      const prevCompiled = compile(room.members, room.round.rates, room.shop.products)
+      const nextPacks = mine.packs.map((n, i) => Number((n + (counts[i] || 0)).toFixed(3)))
+      const nextMembers = room.members.map((m) => (m === mine ? { ...m, packs: nextPacks } : m))
+      const nextCompiled = compile(nextMembers, undefined, room.shop.products)
       const ok = await send({
         action: 'order',
-        packs: mine.packs.map((n, i) => n + (counts[i] || 0)),
+        packs: nextPacks,
         revision: room.shop.revision,
       })
       if (ok) {
+        const unlocked = counts
+          .map((count, i) =>
+            count > 0 && nextCompiled.rates[i] < prevCompiled.rates[i]
+              ? `Society unlocked ${money(nextCompiled.rates[i])}/${room.shop.products[i].unit} on ${room.shop.products[i].name}!`
+              : '',
+          )
+          .filter(Boolean)
         const summary = counts
-          .map((count, index) => (count ? count + ' × ' + room.shop.products[index]?.name : ''))
+          .map((count, index) => {
+            if (!count) return ''
+            const g = room.shop.products[index]
+            const prog = tierProgress(g, nextCompiled.counts[index] || 0)
+            const hint = prog.nextTier
+              ? ` (${money(prog.currentRate)}/${g.unit} now · ${prog.remaining} ${g.unit} more unlocks ${money(prog.nextTier.rate)}/${g.unit})`
+              : ` (${money(prog.currentRate)}/${g.unit})`
+            return count + ' × ' + g.name + hint
+          })
           .filter(Boolean)
           .join(', ')
         setLastAdded(counts)
-        parts.push('Added to your order: ' + summary)
+        parts.push((unlocked.length ? unlocked.join(' ') + ' · ' : '') + 'Added to your order: ' + summary)
       }
     }
     if (unlisted.length > 0) {
@@ -107,17 +126,25 @@ export function Chat({ room, send, add }: Props) {
         return
       }
       const matchedItems = data.items.filter(
-        (m) => m.product >= 0 && !m.issue && m.stockState !== 'low_or_out_of_stock',
+        (m) =>
+          m.product >= 0 &&
+          (!m.issue || (m.issue === 'size' && Boolean(m.quantity && m.quantity > 0 && room.shop.products[m.product]?.pack === 1))) &&
+          m.stockState !== 'low_or_out_of_stock',
       )
       const unlistedItems = data.items.filter((m) => m.product < 0 && m.issue === 'unknown')
       const needsAttention = data.items.filter(
         (m) =>
-          (m.issue && !(m.product < 0 && m.issue === 'unknown')) ||
+          ((m.issue && !(m.product < 0 && m.issue === 'unknown')) &&
+            !(m.issue === 'size' && m.product >= 0 && Boolean(m.quantity && m.quantity > 0 && room.shop.products[m.product]?.pack === 1))) ||
           m.stockState === 'low_or_out_of_stock',
       )
-      const counts = combine(matchedItems, room.shop.products)
-      const withinStock = Boolean(counts && counts.every((n, i) => n <= limits[i]))
-      if (!needsAttention.length && counts && withinStock && (sum(counts) > 0 || unlistedItems.length > 0)) {
+      const counts = room.shop.products.map(() => 0)
+      for (const m of matchedItems) {
+        const qty = m.packs > 0 ? m.packs : (m.quantity || 0)
+        if (qty > 0) counts[m.product] = Number((counts[m.product] + qty).toFixed(3))
+      }
+      const withinStock = counts.every((n, i) => Math.round(n * 1000) <= Math.round(limits[i] * 1000))
+      if (!needsAttention.length && withinStock && (sum(counts) > 0 || unlistedItems.length > 0)) {
         setPending(null)
         await applyBoth(counts, unlistedItems)
         if (msgKey) markHandled(msgKey)
@@ -364,12 +391,17 @@ export function Receipt({ room, shop }: { room: Room; shop: () => void }) {
                       <Art product i={i} />
                       <span>
                         {goods[i].name}
-                        <small>{goods[i].pack} {goods[i].unit}</small>
+                        <small>
+                          {goods[i].pack} {goods[i].unit}
+                          {rates[i] < goods[i].retail
+                            ? ` · Saved ${money(Math.round(n * (goods[i].retail - rates[i])))}`
+                            : ''}
+                        </small>
                       </span>
                     </span>
                     <span>{n}</span>
                     <span>{money(rates[i])}</span>
-                    <b>{money(n * rates[i])}</b>
+                    <b>{money(Math.round(n * rates[i]))}</b>
                   </div>
                 ),
             )}

@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { Bell, CalendarClock, History, MessageCircle, Minus, Plus, ReceiptText, ShoppingBasket } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Bell, CalendarClock, History, MessageCircle, Minus, Plus, ReceiptText, ShoppingBasket, Sparkles } from 'lucide-react'
 import type { Room, RequestData } from './community'
-import { compile, extraBill, when } from './buying'
+import { compile, extraBill, tierProgress, when } from './buying'
 import { money, sum } from './round'
 import { Art } from './Shared'
 import { Chat, Receipt } from './Neighbourhood'
@@ -10,9 +10,12 @@ type Props = { room: Room; cart: number[]; send: (body: RequestData) => Promise<
 export default function Resident({ room, send }: Props) {
   const [page, setPage] = useState<'home' | 'chat' | 'orders' | 'bills' | 'history'>('home')
   const [busy, setBusy] = useState(false)
+  const [unlockedMsg, setUnlockedMsg] = useState('')
   const goods = room.round.catalog ?? room.shop.products
   const mine = room.members.find((member) => member.flat === room.flat)!
-  const { bill, saved, rates } = compile(room.members, room.round.rates, goods)
+  const { bill, saved, rates, counts } = compile(room.members, room.round.rates, goods)
+  const prevRates = useRef<number[] | null>(null)
+  const prevRound = useRef(room.round.id)
   const current = room.round
   const past = room.history
   const editing = current.status === 'Open'
@@ -24,6 +27,22 @@ export default function Resident({ room, send }: Props) {
   )
   const declined = requests.filter((r) => r.status === 'declined')
   const unreadUpdates = requests.filter((r) => r.status !== 'unlisted' && !r.seen)
+  const mySavings = saved(mine.packs)
+  const societySavings = saved(counts)
+  useEffect(() => {
+    if (prevRound.current !== room.round.id) {
+      prevRound.current = room.round.id
+      prevRates.current = null
+      setUnlockedMsg('')
+    }
+    if (prevRates.current && editing) {
+      const drops = goods
+        .map((g, i) => (rates[i] < (prevRates.current?.[i] ?? g.retail) ? `Society unlocked ${money(rates[i])}/${g.unit} on ${g.name}` : ''))
+        .filter(Boolean)
+      if (drops.length) setUnlockedMsg(drops.join(' · '))
+    }
+    prevRates.current = rates
+  }, [room.round.id, rates.join(','), editing])
   return (
     <section className="simple-workspace resident-workspace">
       <nav className="simple-nav" aria-label="Resident pages">
@@ -57,12 +76,22 @@ export default function Resident({ room, send }: Props) {
             </button>
           </div>
         )}
+        {!!unlockedMsg && (
+          <div className="store-notice tier-celebration" role="status">
+            <div>
+              <Sparkles size={17} />
+              <span><strong>Group tier unlocked!</strong> {unlockedMsg}</span>
+            </div>
+            <button type="button" onClick={() => setUnlockedMsg('')}>Dismiss</button>
+          </div>
+        )}
         {page === 'home' && (
           <div className="simple-grid">
             <section className="panel simple-hero">
               <small>Current round</small>
               <h2>{current.status === 'Open' ? 'Ordering is open' : 'Ordering is ' + current.status.toLowerCase()}</h2>
               <p><CalendarClock size={17} /> {current.status === 'Open' ? 'Cut-off ' + when(current.deadline) : 'Prices are locked'}</p>
+              <p className="hero-savings">You saved {money(mySavings)} this round · Society saved {money(societySavings)}</p>
               <button className="btn" onClick={() => setPage('orders')}>View my order</button>
             </section>
             <section className="panel simple-stat">
@@ -70,7 +99,7 @@ export default function Resident({ room, send }: Props) {
               <h3>{sum(mine.packs) + confirmedOneTime.length ? `${sum(mine.packs) + confirmedOneTime.length} items` : waiting.length ? `${waiting.length} waiting` : 'No order yet'}</h3>
               <button onClick={() => setPage('orders')}>See items</button>
             </section>
-            <section className="panel simple-stat"><small>My savings so far</small><h3>{money(saved(mine.packs))}</h3><button onClick={() => setPage('bills')}>See bill</button></section>
+            <section className="panel simple-stat"><small>You saved / Society saved</small><h3>{money(mySavings)} / {money(societySavings)}</h3><button onClick={() => setPage('bills')}>See bill</button></section>
           </div>
         )}
         {page === 'chat' && <Chat room={room} send={send} add={() => setPage('orders')} />}
@@ -85,8 +114,12 @@ export default function Resident({ room, send }: Props) {
               if (!quantity) return null
               const max = item.stock - (room.otherReserved?.[index] || 0) - room.members.filter((m) => m.flat !== room.flat).reduce((n, m) => n + (m.packs[index] || 0), 0)
               const isConfirmedNew = confirmedCatalogue.has(index)
+              const progress = tierProgress(item, counts[index] || 0)
+              const lineTotal = Math.round(quantity * rates[index])
+              const lineSaved = Math.round(quantity * (item.retail - rates[index]))
+              const stepDelta = Number.isInteger(quantity) ? 1 : 0.5
               const adjust = async (delta: number) => {
-                const next = mine.packs.map((n, i) => (i === index ? Math.max(0, n + delta) : n))
+                const next = mine.packs.map((n, i) => (i === index ? Math.max(0, Number((n + delta).toFixed(3))) : n))
                 setBusy(true)
                 await send({ action: 'order', packs: next, revision: room.shop.revision })
                 setBusy(false)
@@ -95,22 +128,23 @@ export default function Resident({ room, send }: Props) {
                 <div className="order-editor line" key={item.name}>
                   <span>
                     <Art i={index} product /> {item.name}
-                    <span className={'status-tag ' + (isConfirmedNew ? 'confirmed' : 'matched')}>
-                      {isConfirmedNew ? 'Confirmed' : 'Matched'}
+                    <span className={'status-tag ' + (isConfirmedNew || rates[index] < item.retail ? 'confirmed' : 'matched')}>
+                      {rates[index] < item.retail ? `Tier ${money(rates[index])}` : isConfirmedNew ? 'Confirmed' : 'Matched'}
                     </span>
                     <small>
-                      {isConfirmedNew ? `Available at ${money(rates[index])} per ${item.pack} ${item.unit}` : `${money(rates[index])} · ${item.pack} ${item.unit}`}
+                      {money(rates[index])}/{item.unit} {rates[index] < item.retail ? `(Retail ${money(item.retail)} · Saved ${money(lineSaved)})` : ''} · {item.pack} {item.unit}
+                      {editing && progress.nextTier ? ` · ${money(rates[index])}/${item.unit} now. ${progress.remaining} ${item.unit} more from your society unlocks ${money(progress.nextTier.rate)}/${item.unit}.` : ''}
                     </small>
                   </span>
                   {editing ? (
                     <span className="stepper">
-                      <button type="button" aria-label={'Decrease ' + item.name} disabled={busy} onClick={() => adjust(-1)}><Minus size={14} /></button>
+                      <button type="button" aria-label={'Decrease ' + item.name} disabled={busy} onClick={() => adjust(-stepDelta)}><Minus size={14} /></button>
                       <b>{quantity}</b>
-                      <button type="button" aria-label={'Increase ' + item.name} disabled={busy || quantity >= max} onClick={() => adjust(1)}><Plus size={14} /></button>
-                      <span>× {money(rates[index])} = <b>{money(quantity * rates[index])}</b></span>
+                      <button type="button" aria-label={'Increase ' + item.name} disabled={busy || quantity + stepDelta > max} onClick={() => adjust(stepDelta)}><Plus size={14} /></button>
+                      <span>× {money(rates[index])} = <b>{money(lineTotal)}</b></span>
                     </span>
                   ) : (
-                    <b>{quantity} × {money(quantity * rates[index])}</b>
+                    <b>{quantity} × {money(rates[index])} = {money(lineTotal)}</b>
                   )}
                 </div>
               )

@@ -45,7 +45,7 @@ function adjust(shop: Shop, index: number, change: number, reason: string) {
 }
 export function moveStock(s: State, direction: number) {
   s.shop.products.forEach((_, i) => {
-    const n = sum(s.members.map((m) => m.packs[i] || 0));
+    const n = Math.ceil(sum(s.members.map((m) => m.packs[i] || 0)));
     if (n)
       adjust(
         s.shop,
@@ -115,6 +115,10 @@ export function merchant(s: State, b: any) {
         ["kg", "L", "g", "ml", "pc"].includes(p.unit),
       "Check pack size, price and stock alert.",
     );
+    const hasCost = p.costPrice !== undefined && p.costPrice !== null && p.costPrice !== "";
+    if (hasCost) {
+      ensure(integer(Number(p.costPrice), 0), "Enter a valid whole-rupee cost price.");
+    }
     ensure(
       Array.isArray(p.steps) && p.steps.length <= 6,
       "Up to six bulk discounts per product.",
@@ -126,8 +130,8 @@ export function merchant(s: State, b: any) {
         integer(t.min, 2) &&
           integer(t.rate, 1) &&
           t.min > last &&
-          t.rate < rate,
-        "Increase quantities and decrease prices for each tier.",
+          t.rate <= rate,
+        "Increase quantities and do not raise prices for each tier.",
       );
       last = t.min;
       rate = t.rate;
@@ -142,6 +146,7 @@ export function merchant(s: State, b: any) {
       pack: p.pack,
       unit: p.unit,
       retail: p.retail,
+      ...(hasCost ? { costPrice: Number(p.costPrice) } : {}),
       steps,
       active: p.active === true,
       threshold: p.threshold,

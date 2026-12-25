@@ -491,6 +491,18 @@
 .history-chat { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .history-chat summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--green); }
 .history-messages { margin-top: 10px; display: grid; gap: 6px; font-size: 13px; }
+.hero-savings { font-weight: 650; color: var(--lime) !important; margin-top: 8px; }
+.tier-celebration { background: #e6f9d8; border-color: #a9df89; }
+.tier-editor-form { flex-direction: column; align-items: stretch; }
+.tier-table { display: grid; gap: 10px; width: 100%; padding-top: 10px; border-top: 1px dashed #c6d6c3; }
+.tier-table button { color: var(--green); font-weight: 700; font-size: 13px; }
+.tier-edit-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tier-margin { font-size: 13px; font-weight: 700; color: var(--green); }
+.tier-warn { font-size: 13px; font-weight: 700; color: #b91c1c !important; }
+.merchant-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 14px 0 18px; }
+.merchant-metrics > div { background: var(--sage); padding: 14px 16px; border-radius: 14px; }
+.merchant-metrics b { display: block; font-size: 22px; margin-top: 4px; color: var(--ink); }
+.merchant-demand-row small { display: block; margin-top: 3px; }
 @media (max-width: 640px) {
   .receipt { padding: 20px; }
   .receipt-row { grid-template-columns: 1fr auto auto; gap: 8px; padding: 11px 12px; }

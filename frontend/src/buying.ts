@@ -57,19 +57,33 @@ export function bagLineStatus(
   if (available <= 0 || packs > available) return 'low_or_out_of_stock'
   return 'matched'
 }
+export function tierProgress(product: Product, totalQty: number) {
+  const currentRate = product.steps.reduce(
+    (rate, t) => (totalQty >= t.min ? t.rate : rate),
+    product.retail,
+  )
+  const currentTierMin = product.steps.reduce(
+    (min, t) => (totalQty >= t.min ? t.min : min),
+    1,
+  )
+  const nextTier = product.steps.find((t) => t.min > totalQty)
+  const remaining = nextTier ? Number((nextTier.min - totalQty).toFixed(3)) : 0
+  return { currentRate, currentTierMin, nextTier, remaining }
+}
 export function compile(orders: Order[], locked?: number[], items = initialShop().products) {
   const { goods, price, categories } = catalogue(items)
   const flats = orders
     .filter((o) => sum(o.packs) > 0)
     .sort((a, b) => a.flat.localeCompare(b.flat, 'en', { numeric: true }))
-  const counts = goods.map((_, i) => sum(flats.map((f) => f.packs[i] || 0)))
+  const counts = goods.map((_, i) => Number(sum(flats.map((f) => f.packs[i] || 0)).toFixed(3)))
   const rates = locked ?? counts.map((q, i) => price(i, q))
-  const bill = (packs: number[]) => sum(goods.map((_, i) => (packs[i] || 0) * rates[i]))
+  const bill = (packs: number[]) =>
+    sum(goods.map((_, i) => Math.round((packs[i] || 0) * rates[i])))
   const saved = (packs: number[]) =>
-    sum(goods.map((g, i) => (packs[i] || 0) * (g.retail - rates[i])))
+    sum(goods.map((g, i) => Math.round((packs[i] || 0) * (g.retail - rates[i]))))
   const products = goods
     .map((_, i) => i)
-    .filter((i) => counts[i])
+    .filter((i) => counts[i] > 0)
     .sort((a, b) => categories[a].localeCompare(categories[b]))
   return { flats, counts, rates, bill, saved, products }
 }

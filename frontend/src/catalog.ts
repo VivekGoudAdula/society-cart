@@ -6,10 +6,21 @@ export type Product = {
   unit: string
   stock: number
   retail: number
+  costPrice?: number
   words: string
   active: boolean
   threshold: number
   steps: { min: number; rate: number }[]
+}
+/** Suggest default bulk tiers (-7% at 10, -12% at 25) from a retail price. */
+export function suggestTiers(retail: number) {
+  if (!Number.isFinite(retail) || retail < 2) return []
+  const t10 = Math.max(1, Math.round(retail * 0.93))
+  const t25 = Math.max(1, Math.min(t10, Math.round(retail * 0.88)))
+  return [
+    { min: 10, rate: t10 },
+    { min: 25, rate: t25 },
+  ]
 }
 export type Shop = {
   description: string
