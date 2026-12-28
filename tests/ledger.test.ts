@@ -10,7 +10,9 @@ test('reminders preserve Unicode names, recipient, language and payment details'
     assert.equal(url.pathname,'/919000000001')
     assert.equal(url.searchParams.get('text'),result.text)
     assert.equal(new URL(result.text.split('\n')[1]).searchParams.get('pn'),'A & B')
+    assert.equal(new URL(reminder({...customer,phone:'09000000001'},'A & B','').url).pathname,'/919000000001')
     assert.equal(reminder({...customer,phone:''},'Shop','').url,'')
+    assert.ok(!reminder(customer,'Shop','').text.includes('upi://pay'))
   }
 })
 test('partial payments retire the oldest credit first and reversals count once',()=>{

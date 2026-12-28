@@ -526,6 +526,11 @@
 .tier-margin { font-size: 13px; font-weight: 700; color: var(--green); }
 .tier-preview { font-size: 13px; font-weight: 600; color: var(--ink); }
 .line-saved { color: var(--green); font-weight: 700; }
+.khata-due-row, .customer-row { flex-wrap: wrap; align-items: center; }
+.customer-row .role-row { flex: 1 1 240px; text-align: left; }
+.khata-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.khata-actions button, .khata-actions .reminder-btn { min-height: 36px; padding: 6px 12px; font-size: 13px; border-radius: 10px; background: var(--sage); color: var(--green); font-weight: 700; }
+.reminded-tag { font-size: 12px; color: var(--muted); font-weight: 600; }
 .tier-warn { font-size: 13px; font-weight: 700; color: #b91c1c !important; }
 .merchant-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 14px 0 18px; }
 .merchant-metrics > div { background: var(--sage); padding: 14px 16px; border-radius: 14px; }

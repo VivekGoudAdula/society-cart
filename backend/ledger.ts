@@ -5,6 +5,7 @@ import type { Customer, Entry } from '../frontend/src/ledger'
 import type { Room } from './room-api'
 import {compile,extraBill} from '../frontend/src/buying'
 import {purchaseList} from './reorder'
+import {insights} from './insights'
 
 export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_id:string) {
   function reply(status:number,data:unknown){
@@ -17,6 +18,10 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
   try{body=JSON.parse(raw)}catch{return reply(400,{error:'Invalid entry.'})}
   const customers=db.collection<Customer & {store_id:string;created_at:number}>('khataCustomers')
   const clean=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):''
+  if(body?.action==='insights'){
+    const spaces=await db.collection<{_id:string;room:Room}>('societies').find({'room.storeOwner':store_id,'room.storeCode':{$exists:true}}).toArray()
+    return reply(200,insights(spaces))
+  }
   if(body?.action==='reorder'||body?.action==='orderSupplies'){
     const spaces=await db.collection<{room:Room}>('societies').find({'room.storeOwner':store_id}).toArray()
     const master=spaces.find(s=>!s.room.storeCode)
@@ -35,7 +40,7 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
   if(body?.action==='settings')return reply(200,{upi:(await settings.findOne({_id:store_id}))?.upi||''})
   if(body?.action==='setUpi'){
     const upi=clean(body.upi,100)
-    if(upi&&!/^[\w.\-]{2,}@[a-z\d]{2,}$/i.test(upi))return reply(400,{error:'Enter a UPI ID such as shop@bank.'})
+    if(upi&&!/^[\w.\-]+@[a-z\d.\-]{2,}$/i.test(upi))return reply(400,{error:'Enter a UPI ID such as shop@bank.'})
     await settings.updateOne({_id:store_id},{$set:{upi}},{upsert:true})
     return reply(200,{upi})
   }
@@ -58,6 +63,24 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
     }catch{return reply(422,{error:'Could not understand the entry. Fill in the fields below.'})}
   }
   const scope={store_id,_id:clean(body?.customer,100)}
+  if(body?.action==='reminded'){
+    const last_reminded_at=Date.now()
+    const updated=await customers.updateOne(scope,{$set:{last_reminded_at}})
+    if(!updated.matchedCount)return reply(404,{error:'Choose a customer from your store.'})
+    return reply(200,{last_reminded_at})
+  }
+  if(body?.action==='updateCustomer'){
+    const phone=clean(body.phone,18)
+    const preferred_language=clean(body.language,2)
+    if(phone && !/^\+?\d{10,15}$/.test(phone))return reply(400,{error:'Enter a valid phone number.'})
+    const patch:Record<string,string>={}
+    if(body.phone!==undefined)patch.phone=phone
+    if(preferred_language==='en'||preferred_language==='hi'||preferred_language==='te')patch.preferred_language=preferred_language
+    if(!Object.keys(patch).length)return reply(400,{error:'Provide a phone number or language to update.'})
+    const updated=await customers.updateOne(scope,{$set:patch})
+    if(!updated.matchedCount)return reply(404,{error:'Choose a customer from your store.'})
+    return reply(200,patch)
+  }
   if(body?.action==='erase' && body.confirmed===true){
     await customers.deleteOne(scope)
     return reply(200,{ok:true})
