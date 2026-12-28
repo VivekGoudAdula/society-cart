@@ -545,6 +545,10 @@
 .poster-preview p { color: var(--ink); font-weight: 600; margin: 0; }
 .public-store { max-width: 820px; padding-block: 14px 48px; }
 .public-lang-select { padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: white; font-weight: 600; }
+.daybook-neg { color: #b91c1c !important; }
+.daybook-neg-bar { background: #dc2626 !important; }
+.superseded-row { opacity: 0.6; text-decoration: line-through; }
+.daybook-draft-row { width: 100%; }
 @media (max-width: 760px) {
   .qr-card { grid-template-columns: 1fr; justify-items: start; }
 }

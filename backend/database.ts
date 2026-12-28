@@ -31,6 +31,8 @@ export async function connect(
       users.createIndex({ email: 1 }, { unique: true }),
       sessions.createIndex({ expires: 1 }, { expireAfterSeconds: 0 }),
       db.collection('khataCustomers').createIndex({store_id:1,'entries.id':1},{unique:true,partialFilterExpression:{'entries.id':{$exists:true}}}),
+      db.collection('daybookEntries').createIndex({store_id:1,id:1},{unique:true}),
+      db.collection('daybookEntries').createIndex({store_id:1,date:-1,created_at:-1}),
       db.collection('merchantSettings').createIndex({slug:1},{unique:true,sparse:true}),
       db.collection('publicOrders').createIndex({store_id:1,created_at:-1}),
       societies.createIndex({ "room.members.account": 1 }),

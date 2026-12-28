@@ -22,7 +22,7 @@ export default async function gateway(req, res) {
   )
     return fail(403, "Use the configured Society Cart address.");
   const body = JSON.stringify(req.body);
-  if (!body || body.length >= (path === "/api/voice" ? 1500000 : path === "/api/public" ? 8000 : 5000)) return fail(400, "Invalid request size.");
+  if (!body || body.length >= (path === "/api/voice" ? 1500000 : path === "/api/public" || path === "/api/ledger" ? 12000 : 5000)) return fail(400, "Invalid request size.");
   const cookie =
     (req.headers.cookie || "")
       .split(/;\s*/)
