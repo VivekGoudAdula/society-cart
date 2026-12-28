@@ -11,7 +11,7 @@ export default async function gateway(req, res) {
   if (!local && !/^https:\/\/[a-z0-9.-]+$/.test(target))
     return fail(503, "Configure SC_API_ORIGIN on Vercel.");
   const path = req.url.split("?")[0];
-  if (!/^\/api\/(room|auth\/(login|register|logout|session))$/.test(path))
+  if (!/^\/api\/(ledger|voice|public|room|auth\/(login|register|logout|session))$/.test(path))
     return fail(404, "Unknown endpoint.");
   const origin = req.headers.origin;
   if (
@@ -22,7 +22,7 @@ export default async function gateway(req, res) {
   )
     return fail(403, "Use the configured Society Cart address.");
   const body = JSON.stringify(req.body);
-  if (!body || body.length >= 5000) return fail(400, "Invalid request size.");
+  if (!body || body.length >= (path === '/api/voice' ? 1500000 : ['/api/public','/api/ledger'].includes(path) ? 12000 : 5000)) return fail(400, "Invalid request size.");
   const cookie =
     (req.headers.cookie || "")
       .split(/;\s*/)
@@ -30,7 +30,7 @@ export default async function gateway(req, res) {
   try {
     const upstream = await fetch(target + path, {
       method: "POST",
-      headers: { origin, cookie, "content-type": "application/json" },
+      headers: { origin, cookie, "content-type": "application/json", ...(typeof req.headers['x-forwarded-for']==='string'?{'x-forwarded-for':req.headers['x-forwarded-for']}:{}) },
       body,
       redirect: "error",
       signal: AbortSignal.timeout(23000),

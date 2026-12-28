@@ -12,12 +12,17 @@ try{
     await page.goto(origin+'/#/s/ramesh-kirana-demo')
     await page.waitForTimeout(3500)
     console.log('PUBLIC', (await page.locator('main').innerText()).slice(0,200))
+    for(const action of ['list','daybook','insights','reorder']){
+      const res=await page.request.post(origin+'/api/ledger',{headers:{Origin:origin},data:{action}})
+      console.log([401,403].includes(res.status())?'PASS':'FAIL','public access denied',action,res.status())
+    }
     for(const width of [1440,390]){
       await page.setViewportSize({width,height:900})
       await page.screenshot({path:'../pilot-output/live-audit/public-'+width+'.png'})
     }
     await page.goto(origin+'/#join/TESTCODE')
-    console.log(await page.locator('[name=code]').count()?'PASS invite signup':'FAIL invite opens sign-in')
+    await page.locator('form input[name=email]').waitFor()
+    console.log(await page.locator('[name=code]').inputValue().catch(()=>'')==='TESTCODE'?'PASS invite signup':'FAIL invite opens sign-in')
   }
   for(const role of process.argv.includes('--public')?[]:['merchant','resident','coordinator']){
     const context=await browser.newContext()
