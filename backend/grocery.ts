@@ -824,7 +824,17 @@ export async function extract(
         merged[idx] = { ...preferShorter, source: `${prev.source}, ${m.source}` };
       }
     }
-    return merged;
+    // Preserve an explicit total/restated weight for the UI and store request,
+    // while keeping `packs` as the catalogue-sized quantity used for checkout.
+    return merged.map((m) => {
+      if (m.product < 0 || m.requestedQuantity) return m;
+      const restated = m.source.match(/\b(?:total|that\s+is|which\s+is|meaning|equals?)\s+(\d+(?:\.\d+)?)\s*(kg|kgs|g|gm|grams?|l|litres?|liter|ml)\b/i);
+      if (!restated) return m;
+      const n = Number(restated[1]);
+      const rawUnit = restated[2].toLowerCase();
+      const unit = /^(?:g|gm|grams?)$/.test(rawUnit) ? 'g' : /^(?:ml)$/.test(rawUnit) ? 'ml' : /^(?:l|litres?|liter)$/.test(rawUnit) ? 'L' : 'kg';
+      return { ...m, requestedQuantity: n, requestedUnit: unit };
+    });
   }
 
   function local(raw: string) {

@@ -115,7 +115,10 @@ function App({ profiles, account }: { profiles?: Profile[]; account?: Account })
       } catch {
         if (live) {
           missed++
-          if (missed >= 2) disconnect(true)
+          // A single slow poll (or a tab waking from sleep) is normal. Only
+          // surface the banner after four consecutive failures, and clear it
+          // immediately on the next successful read.
+          if (missed >= 4) disconnect(true)
         }
       }
       if (live) timer = window.setTimeout(poll, secured ? 3000 : 1600)

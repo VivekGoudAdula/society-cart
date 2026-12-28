@@ -13,9 +13,7 @@ import { tierProgress, type BuyingRound, type UnlistedRequest } from "../fronten
 import { randomUUID, randomBytes } from "node:crypto";
 import { sample, sum } from "../frontend/src/round";
 import { cleanProductPhrase, extract, isParserFragment, isValidProductName } from "./grocery";
-import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { parseEnv } from "node:util";
 import { credentials, paymentFor, ticket, sandbox } from "./cashfree";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
@@ -348,13 +346,7 @@ export function roomApi(
       check(room.round.status === "Open", "The round is closed.");
       const text = clean(body.text, 600);
       check(text, "Enter a grocery message of up to 600 characters.");
-      const file = join(dirname(path), ".env");
-      const key = room.rehearsal
-        ? ""
-        : process.env.GROQ_API_KEY?.trim() ||
-          (path !== ":memory:" && existsSync(file)
-            ? parseEnv(readFileSync(file, "utf8")).GROQ_API_KEY?.trim()
-            : "");
+      const key = room.rehearsal ? "" : process.env.GROQ_API_KEY?.trim();
       if (key) {
         const recent = (limits.get(token) || []).filter(
           (t) => Date.now() - t < 60000,

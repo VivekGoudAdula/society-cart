@@ -58,6 +58,15 @@ try {
     await page.locator('.'+(role==='merchant'?'merchant':role)+'-workspace').waitFor()
     assert.equal(new URL(page.url()).hash,'#app/'+role)
     console.log('PASS signup, sign in, route guard, refresh',role)
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+      const bounds = await page.evaluate(() => ({
+        header: document.querySelector('.studio header').getBoundingClientRect().bottom,
+        greeting: document.querySelector('.studio-title h2').getBoundingClientRect().top,
+        overflow: document.documentElement.scrollWidth - innerWidth,
+      }))
+      assert.ok(bounds.greeting >= bounds.header && bounds.overflow <= 1, JSON.stringify({role,width,bounds}))
+    }
     await page.getByRole('button',{name:'Sign out'}).click()
   }
   await page.locator('[name=email]').fill('resident@example.test')

@@ -23,6 +23,13 @@ html {
   scroll-behavior: smooth;
   scroll-padding-top: clamp(92px, 7vw, 114px);
 }
+.studio main,
+.studio main > section,
+.studio main .panel,
+.studio main .simple-list,
+.studio main .conversation {
+  scroll-margin-top: clamp(104px, 8vw, 124px);
+}
 body,
 h1,
 h2,
@@ -200,6 +207,14 @@ header {
   background: #fffffff5;
   backdrop-filter: blur(14px);
   border-bottom: 1px solid #edf2eb;
+}
+@media (max-width: 760px) {
+  html { scroll-padding-top: 82px; }
+  .studio main,
+  .studio main > section,
+  .studio main .panel,
+  .studio main .simple-list,
+  .studio main .conversation { scroll-margin-top: 92px; }
 }
 .head {
   height: clamp(74px, 6.2vw, 96px);
