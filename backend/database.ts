@@ -30,6 +30,7 @@ export async function connect(
     await Promise.all([
       users.createIndex({ email: 1 }, { unique: true }),
       sessions.createIndex({ expires: 1 }, { expireAfterSeconds: 0 }),
+      db.collection('khataCustomers').createIndex({store_id:1,'entries.id':1},{unique:true,partialFilterExpression:{'entries.id':{$exists:true}}}),
       societies.createIndex({ "room.members.account": 1 }),
     ]);
     const store: RoomStore = {

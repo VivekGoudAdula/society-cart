@@ -1,0 +1,61 @@
+import type { Db } from 'mongodb'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { randomUUID } from 'node:crypto'
+import type { Customer, Entry } from '../frontend/src/ledger'
+import type { Room } from './room-api'
+import {compile,extraBill} from '../frontend/src/buying'
+
+export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_id:string) {
+  function reply(status:number,data:unknown){
+    res.writeHead(status,{'Content-Type':'application/json'})
+    res.end(JSON.stringify(data))
+  }
+  let raw=''
+  for await(const chunk of req){raw+=chunk;if(raw.length>5000)return reply(413,{error:'Entry is too long.'})}
+  let body
+  try{body=JSON.parse(raw)}catch{return reply(400,{error:'Invalid entry.'})}
+  const customers=db.collection<Customer & {store_id:string;created_at:number}>('khataCustomers')
+  const clean=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):''
+  if(body?.action==='list') return reply(200,await customers.find({store_id},{projection:{store_id:0}}).toArray())
+  if(body?.action==='customer'){
+    const name=clean(body.name,80),phone=clean(body.phone,18)
+    if(!name || (phone && !/^\+?\d{10,15}$/.test(phone)))return reply(400,{error:'Enter a name and a valid phone number.'})
+    const customer={_id:randomUUID(),store_id,name,phone,flat:clean(body.flat,24),preferred_language:clean(body.language,2)||'en',created_at:Date.now(),entries:[]}
+    await customers.insertOne(customer)
+    return reply(201,{id:customer._id})
+  }
+  if(body?.action==='extract'){
+    const text=clean(body.text,500)
+    if(!text || !process.env.GROQ_API_KEY)return reply(422,{error:'Fill in the customer, amount and entry type below.'})
+    try {
+      const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+process.env.GROQ_API_KEY,'Content-Type':'application/json'},signal:AbortSignal.timeout(15000),body:JSON.stringify({model:'openai/gpt-oss-20b',temperature:0,response_format:{type:'json_object'},messages:[{role:'system',content:'Extract a kirana ledger entry in English, Hindi, Telugu or mixed speech. Return JSON {action:credit|payment|null,customer_name:string,amount:number|null,note:string}. Credit is goods sold on udhaar, payment is money received. Translate number words. Leave unclear fields empty. Never invent an amount or customer.'},{role:'user',content:text}]})})
+      if(!response.ok)throw Error()
+      const draft=JSON.parse((await response.json()).choices[0].message.content)
+      return reply(200,{type:['credit','payment'].includes(draft.action)?draft.action:'',amount:Number.isSafeInteger(draft.amount)&&draft.amount>0?draft.amount:null,name:clean(draft.customer_name,80),note:clean(draft.note,240)})
+    }catch{return reply(422,{error:'Could not understand the entry. Fill in the fields below.'})}
+  }
+  const scope={store_id,_id:clean(body?.customer,100)}
+  if(body?.action==='erase' && body.confirmed===true){
+    await customers.deleteOne(scope)
+    return reply(200,{ok:true})
+  }
+  if(body?.action!=='entry'||body.confirmed!==true || !Number.isSafeInteger(body.amount)||body.amount<=0||body.amount>1000000||!['credit','payment'].includes(body.type)||!/^[-a-zA-Z0-9:]{8,160}$/.test(body.id))return reply(400,{error:'Confirm a whole-rupee entry between ₹1 and ₹10,00,000.'})
+  const existing=await customers.findOne(scope)
+  if(!existing)return reply(404,{error:'Choose a customer from your store.'})
+  if(body.source==='round'){
+    const society=await db.collection<{_id:string;room:Room}>('societies').findOne({_id:clean(body.society,20),'room.storeOwner':store_id})
+    const room=society?.room
+    const round=room?.round
+    const flat=clean(body.flat,24)
+    if(!room || !round || round.id!==body.round || round.status!=='Packed' || round.payments?.[flat]==='Paid')
+      return reply(409,{error:'Only a delivered, unpaid bill can be added.'})
+    const order=round.orders?.find(o=>o.flat===flat)
+    const total=compile(round.orders||[],round.rates,round.catalog||room.shop.products).bill(order?.packs||[])+extraBill(round.requests,flat)
+    if(body.amount!==total || body.type!=='credit')return reply(409,{error:'Reopen the bill to confirm its current amount.'})
+    body.id='round:'+society._id+':'+round.id+':'+flat
+  }
+  if(body.corrects && !existing.entries.some(e=>e.id===body.corrects)) return reply(400,{error:'Choose an original entry.'})
+  const entry:Entry={id:body.id,amount:body.amount,type:body.type,note:clean(body.note,240),source:['voice','round'].includes(body.source)?body.source:'manual',created_at:Date.now(),...(body.corrects?{corrects_entry_id:body.corrects}:{})}
+  const result=await customers.updateOne({...scope,'entries.id':{$ne:entry.id}},{$push:{entries:entry}})
+  return reply(result.modifiedCount?201:409,result.modifiedCount?{ok:true}:{error:'Entry already recorded. Refresh the statement.'})
+}

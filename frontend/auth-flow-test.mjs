@@ -34,6 +34,26 @@ try {
   await register('Ravi','merchant@example.test','Kirana Merchant',{store:'Market',address:'Green road'})
   await page.locator('.merchant-workspace').waitFor()
   assert.equal(new URL(page.url()).hash,'#app/merchant')
+  await page.getByRole('button',{name:'Khata',exact:true}).click()
+  await page.locator('summary').filter({hasText:'Add customer'}).click()
+  await page.getByLabel('Customer name').fill('Ramesh')
+  await page.getByRole('button',{name:'Add customer',exact:true}).click()
+  await page.getByRole('heading',{name:'Ramesh · ₹0'}).waitFor()
+  await page.getByLabel('Amount in rupees').fill('500')
+  await page.getByRole('button',{name:'Review entry'}).click()
+  await page.getByRole('heading',{name:'Ramesh · ₹0'}).waitFor()
+  await page.getByRole('button',{name:'Confirm',exact:true}).click()
+  await page.getByRole('heading',{name:'Ramesh · ₹500'}).waitFor()
+  console.log('PASS confirmed Khata credit')
+  if(process.env.SC_TEST_GROQ){
+    for(const [text,type,amount] of [['Ramesh ke naam paanch sau udhaar likho','credit',500],['Ramesh ne 300 diye','payment',300],['Lakshmi garu 200 baaki','credit',200],['add 200 credit for Lakshmi','credit',200]]){
+      const response=await context.request.post(origin+'/api/ledger',{headers:{Origin:origin},data:{action:'extract',text}})
+      assert.equal(response.status(),200,'Groq extraction failed for '+text)
+      const draft=await response.json()
+      assert.equal(draft.type,type);assert.equal(draft.amount,amount)
+    }
+    console.log('PASS multilingual Groq Khata drafts')
+  }
   await page.getByRole('button',{name:'Catalogue',exact:true}).click()
   await page.getByRole('button',{name:'Add item',exact:true}).click()
   await page.getByLabel('Describe item').fill('sugar 40 rupees per kg, stock 25 kg')
@@ -72,6 +92,10 @@ try {
     await login(email)
     await page.locator('.'+(role==='merchant'?'merchant':role)+'-workspace').waitFor()
     assert.equal(new URL(page.url()).hash,'#app/'+role)
+    if(role!=='merchant'){
+      const denied=await context.request.post(origin+'/api/ledger',{headers:{Origin:origin},data:{action:'list'}})
+      assert.equal(denied.status(),403)
+    }
     await page.goto(origin+'/#app/'+wrong)
     await page.waitForURL(origin+'/#app/'+role)
     await page.reload()

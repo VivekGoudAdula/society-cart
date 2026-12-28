@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, PackagePlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import { merchantLabels, type MerchantPage, type MerchantLanguage } from './merchantLanguage'
 import { VoiceButton } from './VoiceButton'
+import Khata, {type RoundBill} from './Khata'
 import type { Room, RequestData } from './community'
 import { compile, extraBill, tierProgress, when, type UnlistedRequest } from './buying'
 import { money, sum } from './round'
@@ -63,6 +64,7 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
     return saved === 'hi' || saved === 'te' ? saved : 'en'
   })
   const labels = merchantLabels[language]
+  const [roundBill,setRoundBill]=useState<RoundBill>()
   const [delivery,setDelivery] = useState('')
   const stockLine = /^(.+?)\s+(\d+(?:\.\d+)?)\s*(kg|kilograms?|l|litres?|pc|packs?)(?:\s+(?:aaya|received))?[.!]?$/i.exec(delivery.trim())
   const stockIndex = stockLine ? room.shop.products.findIndex(p=>[p.name,...p.words.split('|')].some(word=>word.toLowerCase()===stockLine[1].toLowerCase())) : -1
@@ -196,14 +198,15 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
       <select aria-label="Shop language" value={language} onChange={e=>{ const value=e.target.value as MerchantLanguage; setLanguage(value); localStorage.setItem('sc-merchant-language',value) }}>
         <option value="en">English</option><option value="hi">हिन्दी</option><option value="te">తెలుగు</option>
       </select>
-      {(Object.keys(labels) as MerchantPage[]).map(key=><button key={key} aria-pressed={page===key} onClick={()=>setPage(key)}>{labels[key]}</button>)}
+      {(Object.keys(labels) as MerchantPage[]).map(key=><button key={key} aria-pressed={page===key} onClick={()=>{setRoundBill(undefined);setPage(key)}}>{labels[key]}</button>)}
     </nav>
     {page==='today' && <section className="panel simple-list"><small>{room.store}</small><h2>{labels.today}</h2>
       <p>Store code <strong>{room.storeCode || room.code}</strong></p>
       <button className="role-row" onClick={()=>setPage('rounds')}>{labels.rounds} · {unlistedGroups.length} items awaiting a response</button>
       <button className="role-row" onClick={()=>setPage('stock')}>{labels.stock} · {shop.products.filter(p=>p.stock<=p.threshold).length} items low on stock</button>
     </section>}
-    {['reorder','khata','insights','daybook'].includes(page) && <section className="panel simple-list"><h2>{labels[page]}</h2><p>This page is in development.</p></section>}
+    {page==='khata' && <Khata language={language} shop={room.store} bill={roundBill}/>}
+    {['reorder','insights','daybook'].includes(page) && <section className="panel simple-list"><h2>{labels[page]}</h2><p>This page is in development.</p></section>}
     {page === 'catalogue' && <section className="panel simple-list"><div className="section-head"><div><small>Catalogue ({shop.products.length} items)</small><h2>Products and bulk prices</h2></div><div className="inline-actions">{missingStarterCount > 0 && <button className="btn secondary" disabled={busy} onClick={() => run({ action: 'seedCatalogue', revision: shop.revision })}>Load {missingStarterCount} kirana groceries</button>}<button className="btn" onClick={() => openProductForm(shop.products.length)}><PackagePlus size={17} /> Add item</button></div></div>
       <div className="simple-form"><label style={{ flex: 1 }}>Search inventory<input placeholder="Search by item or category (e.g. dal, oil, spices)…" value={query} onChange={(e) => setQuery(e.target.value)} /></label></div>
       {editingIndex !== null && (
@@ -400,6 +403,7 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
       {flats.map((flat) => <div className="delivery-row" key={flat.flat}><strong>{flat.flat}</strong><span>{flat.packs.map((count,index) => count ? count + ' × ' + goods[index].name : '').filter(Boolean).join(', ')}</span><button disabled={busy || round.status === 'Open'} onClick={() => run({ action: 'checkBag', flat: flat.flat, ready: !round.prepared?.includes(flat.flat) })}>{round.prepared?.includes(flat.flat) ? 'Prepared' : 'Mark prepared'}</button></div>)}
       {round.status === 'Closed' && <button className="btn" disabled={busy} onClick={() => run({ action: 'pack', packed: true })}>Mark round delivered</button>}
       {round.status === 'Packed' && <p><Check size={17} /> Delivered to coordinator. Revenue {money(bill(counts) + extraBill(round.requests))}</p>}
+      {round.status==='Packed' && flats.filter(f=>round.payments?.[f.flat]!=='Paid').map(f=><button className="role-row" key={f.flat} onClick={()=>{setRoundBill({society:room.code,round:round.id,flat:f.flat,amount:bill(f.packs)+extraBill(round.requests,f.flat)});setPage('khata')}}>Add flat {f.flat} to Khata</button>)}
     </section>}
     {page === 'history' && <section className="panel simple-list">
       <div><small>Past rounds</small><h2>Archived orders &amp; revenue</h2></div>
