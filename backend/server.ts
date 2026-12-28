@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { accounts } from "./accounts";
 import { roomApi } from "./room-api";
+import { voiceRequest } from "./voice";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const dist = resolve(root, "frontend/dist");
@@ -71,6 +72,11 @@ const server = createServer(async (req, res) => {
         req.headers["content-type"] !== "application/json"
       )
         return reject(403, "Invalid request origin or format.");
+      if (url === "/api/voice") {
+        const {user} = await session(req);
+        if (user?.role !== "merchant") return reject(403, "Sign in as the store owner.");
+        return await voiceRequest(req,res);
+      }
       if (url === "/api/room") {
         const { user } = await session(req);
         if (!user) return reject(401, "Please sign in again.");

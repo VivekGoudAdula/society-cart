@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { BarChart3, Boxes, Check, History, PackagePlus, Pencil, Plus, Store, Trash2 } from 'lucide-react'
+import { Check, PackagePlus, Pencil, Plus, Trash2 } from 'lucide-react'
+import { merchantLabels, type MerchantPage, type MerchantLanguage } from './merchantLanguage'
+import { VoiceButton } from './VoiceButton'
 import type { Room, RequestData } from './community'
 import { compile, extraBill, tierProgress, when, type UnlistedRequest } from './buying'
 import { money, sum } from './round'
@@ -55,11 +57,41 @@ function groupUnlisted(room: Room): GroupedUnlisted[] {
     .sort((a, b) => b.flatsCount - a.flatsCount || b.totalQuantity - a.totalQuantity)
 }
 export default function SimpleMerchant({ room, send, memberships, switchMembership }: Props) {
-  const [page, setPage] = useState<'catalogue' | 'stock' | 'rounds' | 'fulfilment' | 'history'>('catalogue')
+  const [page, setPage] = useState<MerchantPage>('today')
+  const [language,setLanguage] = useState<MerchantLanguage>(() => {
+    const saved = localStorage.getItem('sc-merchant-language')
+    return saved === 'hi' || saved === 'te' ? saved : 'en'
+  })
+  const labels = merchantLabels[language]
+  const [delivery,setDelivery] = useState('')
+  const stockLine = /^(.+?)\s+(\d+(?:\.\d+)?)\s*(kg|kilograms?|l|litres?|pc|packs?)(?:\s+(?:aaya|received))?[.!]?$/i.exec(delivery.trim())
+  const stockIndex = stockLine ? room.shop.products.findIndex(p=>[p.name,...p.words.split('|')].some(word=>word.toLowerCase()===stockLine[1].toLowerCase())) : -1
+  const stockProduct = room.shop.products[stockIndex]
+  const base = stockProduct && productBase(stockProduct)
+  const unit = stockLine?.[3].toLowerCase()
+  const packs = stockLine && base ? (unit?.startsWith('pack') ? Number(stockLine[2]) :
+    (unit?.startsWith('k')?'kg':unit?.startsWith('l')?'L':'pc')===base.baseUnit ? Number(stockLine[2])/base.packSize : 0) : 0
   const [busy, setBusy] = useState(false)
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const [formError, setFormError] = useState('')
   const [draftName, setDraftName] = useState('')
+  const [description, setDescription] = useState('')
+  function fillProduct(text: string) {
+    setDescription(text)
+    const normalized = text.trim()
+      .replace(/₹\s*(\d+)/g, '$1 rupees')
+      .replace(/\bkilograms?\b/gi, 'kg')
+      .replace(/\b(?:litres?|liters?)\b/gi, 'L')
+      .replace(/\bpieces?\b/gi, 'pc')
+    const parsed = /^(.+?)\s+(\d+)\s*(?:rupees?|rs|₹)\s*(?:per|\/)\s*(kg|l|pc)(?:[,\s]+stock\s+(\d+)\s*\3)?[.!]?$/i.exec(normalized)
+    if (!parsed) { setFormError('Enter the item details below or use “sugar 40 rupees per kg, stock 25 kg”.'); return }
+    setFormError('')
+    setDraftName(parsed[1])
+    setDraftPack('1')
+    setDraftUnit(parsed[3].toLowerCase()==='l'?'L':parsed[3].toLowerCase())
+    setDraftRetail(parsed[2])
+    if (parsed[4]) setDraftStock(parsed[4])
+  }
   const [draftCategory, setDraftCategory] = useState('Groceries')
   const [draftPack, setDraftPack] = useState('1')
   const [draftUnit, setDraftUnit] = useState('kg')
@@ -161,22 +193,24 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
   }
   return <section className="simple-workspace merchant-workspace">
     <nav className="simple-nav" aria-label="Store owner pages">
-      <button aria-pressed={page === 'catalogue'} onClick={() => setPage('catalogue')}><Store size={17} /> Catalogue</button>
-      <button aria-pressed={page === 'stock'} onClick={() => setPage('stock')}><Boxes size={17} /> Stock</button>
-      <button aria-pressed={page === 'rounds'} onClick={() => setPage('rounds')}>
-        <BarChart3 size={17} /> Incoming rounds
-        {!!unlistedGroups.length && <span className="nav-badge">{unlistedGroups.length}</span>}
-      </button>
-      <button aria-pressed={page === 'fulfilment'} onClick={() => setPage('fulfilment')}><Check size={17} /> Fulfilment</button>
-      <button aria-pressed={page === 'history'} onClick={() => setPage('history')}>
-        <History size={17} /> History
-        {!!room.history.length && <span className="nav-badge subtle">{room.history.length}</span>}
-      </button>
+      <select aria-label="Shop language" value={language} onChange={e=>{ const value=e.target.value as MerchantLanguage; setLanguage(value); localStorage.setItem('sc-merchant-language',value) }}>
+        <option value="en">English</option><option value="hi">हिन्दी</option><option value="te">తెలుగు</option>
+      </select>
+      {(Object.keys(labels) as MerchantPage[]).map(key=><button key={key} aria-pressed={page===key} onClick={()=>setPage(key)}>{labels[key]}</button>)}
     </nav>
+    {page==='today' && <section className="panel simple-list"><small>{room.store}</small><h2>{labels.today}</h2>
+      <p>Store code <strong>{room.storeCode || room.code}</strong></p>
+      <button className="role-row" onClick={()=>setPage('rounds')}>{labels.rounds} · {unlistedGroups.length} items awaiting a response</button>
+      <button className="role-row" onClick={()=>setPage('stock')}>{labels.stock} · {shop.products.filter(p=>p.stock<=p.threshold).length} items low on stock</button>
+    </section>}
+    {['reorder','khata','insights','daybook'].includes(page) && <section className="panel simple-list"><h2>{labels[page]}</h2><p>This page is in development.</p></section>}
     {page === 'catalogue' && <section className="panel simple-list"><div className="section-head"><div><small>Catalogue ({shop.products.length} items)</small><h2>Products and bulk prices</h2></div><div className="inline-actions">{missingStarterCount > 0 && <button className="btn secondary" disabled={busy} onClick={() => run({ action: 'seedCatalogue', revision: shop.revision })}>Load {missingStarterCount} kirana groceries</button>}<button className="btn" onClick={() => openProductForm(shop.products.length)}><PackagePlus size={17} /> Add item</button></div></div>
       <div className="simple-form"><label style={{ flex: 1 }}>Search inventory<input placeholder="Search by item or category (e.g. dal, oil, spices)…" value={query} onChange={(e) => setQuery(e.target.value)} /></label></div>
       {editingIndex !== null && (
         <form className="simple-form tier-editor-form" onSubmit={saveProductForm}>
+          <label>Describe item<input value={description} onChange={event=>setDescription(event.target.value)} placeholder="Sugar 40 rupees per kg, stock 25 kg"/></label>
+          <button type="button" onClick={()=>fillProduct(description)}>Fill item details</button>
+          <VoiceButton language={language} onTranscript={fillProduct}/>
           <div className="item-form" style={{ width: '100%' }}>
             <label>Item<input required maxLength={50} value={draftName} onChange={(e) => setDraftName(e.target.value)} /></label>
             <label>Category<input required maxLength={32} value={draftCategory} onChange={(e) => setDraftCategory(e.target.value)} /></label>
@@ -251,7 +285,10 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
           </div>
         )
       })}</section>}
-    {page === 'stock' && <section className="panel simple-list"><small>Stock across all societies</small><h2>Available</h2>{shop.products.map((item, index) => { const remaining = item.stock - (room.otherReserved?.[index] || 0) - (room.packed ? 0 : counts[index] || 0); return <div className="stock-simple" key={item.name}><span>{item.name}</span><b>{remaining} packs</b><small className={remaining <= item.threshold ? 'warning' : ''}>{remaining <= 0 ? 'Out of stock' : remaining <= item.threshold ? 'Low stock' : 'Available'}</small></div> })}</section>}
+    {page === 'stock' && <section className="panel simple-list"><small>Stock across all societies</small><h2>{labels.stock}</h2>
+      <div className="simple-form"><label>Stock received<input value={delivery} placeholder="sugar 25 kg aaya" onChange={e=>setDelivery(e.target.value)}/></label><VoiceButton language={language} onTranscript={setDelivery}/>
+      {Number.isSafeInteger(packs) && packs>0 ? <button className="btn" disabled={busy} onClick={async()=>{if(await run({action:'stock',index:stockIndex,change:packs,revision:shop.revision,reason:'Delivery'}))setDelivery('')}}>Confirm {packs} packs of {stockProduct.name}</button> : delivery && <small>Enter a catalogue name and a whole-pack quantity.</small>}</div>
+      {shop.products.map((item, index) => { const remaining = item.stock - (room.otherReserved?.[index] || 0) - (room.packed ? 0 : counts[index] || 0); return <div className="stock-simple" key={item.name}><span>{item.name}</span><b>{remaining} packs</b><small className={remaining <= item.threshold ? 'warning' : ''}>{remaining <= 0 ? 'Out of stock' : remaining <= item.threshold ? 'Low stock' : 'Available'}</small></div> })}</section>}
     {page === 'rounds' && <section className="panel simple-list"><small>Incoming round</small>
       {!room.storeCode && !products.length && !room.round.requests?.length ? <><h2>Connected societies</h2>{memberships?.filter(p=>p.token!==room.token).map(p=><button className="role-row" key={p.token} onClick={()=>switchMembership?.(p.token)}>{p.label} · View round</button>)}<p>Share store code <strong>{room.code}</strong> with the society coordinator. Linked societies appear here.</p></> : <><h2>{room.name} · {round.title}</h2>
       <div className="merchant-metrics">
