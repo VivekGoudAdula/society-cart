@@ -71,3 +71,48 @@ The assistant sends the submitted text and catalogue to Groq using openai/gpt-os
 Try “2 packet atta aur 1 kg dal chahiye, butter bhi”. Confirm the proposed Toor Dal variety and skip or replace butter. The tests exercise the fallback and simulate provider responses without requiring a key.
 
 The original illustrations live in `assets`. Run `npm.cmd run assets` from `frontend` to regenerate the WebP files. Fonts are bundled locally. The neighbourhood is an illustrated scene with layered CSS motion. The desktop walkthrough advances with scrolling on larger displays, and all steps can be selected manually. Reduced motion preferences disable animated transitions and scroll-driven steps.
+
+## Demo accounts
+
+Three pre-linked demo accounts (plus an optional second resident for demonstrating live multi-flat tier price drops) connect to the same demo society (**Greenview Residency (Demo)**, invite code `DEMO24`) and store (**Ramesh Kirana (Demo)**, store code `DEMOSTORE`):
+
+| Role | Name | Email | Password | Society / Store link |
+| --- | --- | --- | --- | --- |
+| Merchant | Ramesh Gupta | `merchant@demo.societycart.in` | `SocietyDemo2026!` | `DEMOSTORE` (and linked `DEMO24`) |
+| Coordinator | Vikram Iyer | `coordinator@demo.societycart.in` | `SocietyDemo2026!` | `DEMO24` (`COORD`) |
+| Resident | Priya Nair | `resident@demo.societycart.in` | `SocietyDemo2026!` | `DEMO24` (Flat `A-101`) |
+| Resident 2 *(optional tier-drop flat)* | Rani Kapoor | `resident2@demo.societycart.in` | `SocietyDemo2026!` | `DEMO24` (Flat `A-102`) |
+
+### Loading and clearing demo data
+
+- **From the Merchant UI (merchant-only)**: Sign in as a merchant, open **Today → Settings & demo data**, and click **Load demo data** or **Clear demo data**. Every seeded record is flagged `isDemo: true` and displayed with a **Demo** badge so demo entries never mix with real records unlabelled.
+- **From the CLI**: With `MONGODB_URI` configured in `backend/.env` or your shell environment:
+  - Seed accounts + demo data: `npm --prefix frontend run seed:demo` (or `npm --prefix backend run seed:demo`)
+  - Clear labelled demo data: `npm --prefix frontend run clear:demo` (or `npm --prefix backend run clear:demo`)
+- **Video walkthrough**: See [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) for the complete 150-second click-by-click recording guide.
+
+## Environment variables
+
+API keys and database credentials must live **only** in server environment variables (Render / `backend/.env`), never in client `VITE_*` variables.
+
+### Vercel project (frontend + serverless `/api/*` proxy)
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `SC_API_ORIGIN` | Yes (Production) | Exact HTTPS origin of the Render API service (for example `https://society-cart-api.onrender.com`, no trailing slash). Forwarded by `backend/proxy.mjs` (`api/` routes). |
+
+### Backend API service (Render / standalone Node server)
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `MONGODB_URI` | Yes | MongoDB Atlas `mongodb+srv://...` connection string (replica set required for shared-inventory transactions). |
+| `MONGODB_DB` | No | Target MongoDB database name (defaults to `society_cart_app`). |
+| `SC_ORIGIN` | Yes (Render / Prod) | Exact HTTPS origin of the Vercel frontend (for example `https://your-app.vercel.app`, no trailing slash) used for origin checks and `__Host-society` secure cookies. |
+| `SC_API_ONLY` | Yes on Render | Set to `1` on the API-only Render service (`render.yaml` sets this). |
+| `GROQ_API_KEY` | Recommended | Groq API key (`openai/gpt-oss-20b`) for multilingual grocery matching, Khata extraction, and Daybook structured entry parsing. Deterministic local fallbacks remain active without it. |
+| `SARVAM_API_KEY` | Recommended | Sarvam AI speech-to-text key (`saaras:v3`) powering `/api/voice` dictation in EN/HI/TE across Merchant & Public Store views. |
+| `CASHFREE_ENV` | Optional | Set to `sandbox` for Cashfree test checkout. |
+| `CASHFREE_APP_ID` | Optional | Cashfree sandbox `TEST...` client ID (test credentials only). |
+| `CASHFREE_SECRET_KEY` | Optional | Cashfree sandbox client secret key. |
+| `NODE_VERSION` | Optional | Set to `22.22.0` on Render (included in `render.yaml`). |
+| `PORT` | Optional | HTTP port when running locally (defaults to `8080`; supplied automatically by Render). |

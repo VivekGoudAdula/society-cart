@@ -5,7 +5,9 @@
   "scripts": {
     "build": "npm --prefix ../frontend run build:api",
     "start": "npm run build && node --env-file-if-exists=.env dist/server.mjs",
-    "import:sqlite": "node --env-file-if-exists=.env import-sqlite.mjs"
+    "import:sqlite": "node --env-file-if-exists=.env import-sqlite.mjs",
+    "seed:demo": "npm --prefix ../frontend run seed:demo",
+    "clear:demo": "npm --prefix ../frontend run clear:demo"
   },
   "dependencies": {
     "mongodb": "^7.10.1"

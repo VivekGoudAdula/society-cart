@@ -10,6 +10,7 @@ import {ensureStoreSlug,isValidSlug,type PublicOrder} from './public-store'
 import {extractDaybookEntries,syncAutoDaybookEntries} from './daybook'
 import {istDateKey,type DaybookEntry,type DaybookType} from '../frontend/src/daybookModel'
 import {buildTodaySummary} from './today'
+import {clearDemoDataForStore,loadDemoDataForStore} from './demo'
 
 export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_id:string) {
   function reply(status:number,data:unknown){
@@ -24,6 +25,12 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
   const clean=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):''
   if(body?.action==='today'){
     return reply(200,await buildTodaySummary(db,store_id))
+  }
+  if(body?.action==='loadDemo'){
+    return reply(200,await loadDemoDataForStore(db,store_id))
+  }
+  if(body?.action==='clearDemo'){
+    return reply(200,await clearDemoDataForStore(db,store_id))
   }
   if(body?.action==='insights'){
     const allSpaces=await db.collection<{_id:string;room:Room}>('societies').find({'room.storeOwner':store_id}).toArray()

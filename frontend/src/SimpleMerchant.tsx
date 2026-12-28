@@ -80,6 +80,7 @@ type PublicOrderRow = {
   status: PublicOrderStatus
   paid?: boolean
   khataAdded?: boolean
+  isDemo?: boolean
   created_at: number
   items: (
     | { kind: 'matched'; name: string; quantity: number; lineTotal: number }
@@ -306,6 +307,10 @@ export default function SimpleMerchant({ room, accountName, send, memberships, s
         onOpenPoster={() => setPosterOpen(true)}
         busy={busy}
         unlistedCount={unlistedGroups.length}
+        onDemoChange={async () => {
+          await loadPublicOrders()
+          await send({ action: 'read' })
+        }}
         onNavigate={(targetPage, societyCode) => {
           setRoundBill(undefined)
           if (societyCode && societyCode !== room.code && memberships && switchMembership) {
@@ -434,7 +439,7 @@ export default function SimpleMerchant({ room, accountName, send, memberships, s
       {Number.isSafeInteger(packs) && packs>0 ? <button className="btn" disabled={busy} onClick={async()=>{if(await run({action:'stock',index:stockIndex,change:packs,revision:shop.revision,reason:'Delivery'}))setDelivery('')}}>Confirm {packs} packs of {stockProduct.name}</button> : delivery && <small>Enter a catalogue name and a whole-pack quantity.</small>}</div>
       {shop.products.map((item, index) => { const remaining = item.stock - (room.otherReserved?.[index] || 0) - (room.packed ? 0 : counts[index] || 0); return <div className="stock-simple" key={item.name}><span>{item.name}</span><b>{remaining} packs</b><small className={remaining <= item.threshold ? 'warning' : ''}>{remaining <= 0 ? 'Out of stock' : remaining <= item.threshold ? 'Low stock' : 'Available'}</small></div> })}</section>}
     {page === 'rounds' && <section className="panel simple-list"><small>Incoming round</small>
-      {!room.storeCode && !products.length && !room.round.requests?.length ? <><h2>Connected societies</h2>{memberships?.filter(p=>p.token!==room.token).map(p=><button className="role-row" key={p.token} onClick={()=>switchMembership?.(p.token)}>{p.label} · View round</button>)}<p>Share store code <strong>{room.code}</strong> with the society coordinator. Linked societies appear here.</p></> : <><h2>{room.name} · {round.title}</h2>
+      {!room.storeCode && !products.length && !room.round.requests?.length ? <><h2>Connected societies</h2>{memberships?.filter(p=>p.token!==room.token).map(p=><button className="role-row" key={p.token} onClick={()=>switchMembership?.(p.token)}>{p.label} · View round</button>)}<p>Share store code <strong>{room.code}</strong> with the society coordinator. Linked societies appear here.</p></> : <><h2>{room.name} {room.isDemo && <span className="demo-tag">Demo</span>} · {round.title}</h2>
       <div className="merchant-metrics">
         <div><small>Round revenue</small><b>{money(roundRevenue)}</b></div>
         <div><small>Savings given to residents</small><b>{money(roundSavings)}</b></div>
@@ -549,7 +554,7 @@ export default function SimpleMerchant({ room, accountName, send, memberships, s
           <div className="unlisted-card" key={ord._id}>
             <div className="unlisted-row">
               <div>
-                <strong>{ord.name}</strong> · {ord.phone}{ord.flat ? ` · ${ord.flat}` : ''}{' '}
+                <strong>{ord.name}</strong> {ord.isDemo && <span className="demo-tag">Demo</span>} · {ord.phone}{ord.flat ? ` · ${ord.flat}` : ''}{' '}
                 <span className={'status-tag ' + (ord.status === 'Delivered' || ord.status === 'Confirmed' || ord.status === 'Packed' ? 'confirmed' : ord.status === 'Declined' ? 'declined' : 'unlisted')}>
                   {ord.status}
                 </span>
@@ -618,7 +623,7 @@ export default function SimpleMerchant({ room, accountName, send, memberships, s
           <div className="history-card" key={past.id}>
             <div className="section-head">
               <div>
-                <strong>Round #{past.id} · {past.title}</strong>
+                <strong>Round #{past.id} · {past.title}</strong> {past.isDemo && <span className="demo-tag">Demo</span>}
                 <small>{pCompiled.flats.length} flats · {sum(pCompiled.counts)} packs · {past.closedAt ? when(past.closedAt) : past.status}</small>
               </div>
               <b>{money(pRevenue)}</b>

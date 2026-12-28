@@ -28,6 +28,7 @@ type Member = {
   approved?: boolean;
 };
 export type Room = {
+  isDemo?: boolean;
   storeOwner?: string;
   storeCode?: string;
   sharedInventory?: boolean;

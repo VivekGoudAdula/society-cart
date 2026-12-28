@@ -120,6 +120,7 @@ export function buildTodayFromSnapshot(input: SnapshotInput): TodaySummary {
           society: room.name,
           title: round.title,
           flatsPending: flatSet.size,
+          ...(room.isDemo || round.isDemo ? { isDemo: true } : {}),
         });
       }
     } else if (round.status === "Open") {
@@ -130,6 +131,7 @@ export function buildTodayFromSnapshot(input: SnapshotInput): TodaySummary {
           title: round.title,
           deadline: round.deadline,
           flatsCount: compiled.flats.length,
+          ...(room.isDemo || round.isDemo ? { isDemo: true } : {}),
         });
       }
       for (const req of round.requests ?? []) {
@@ -163,6 +165,7 @@ export function buildTodayFromSnapshot(input: SnapshotInput): TodaySummary {
         balance,
         days,
         last_reminded_at: cust.last_reminded_at,
+        ...(cust.isDemo ? { isDemo: true } : {}),
         whatsappUrl: msg.url,
         reminderText: msg.text,
       });
@@ -173,9 +176,17 @@ export function buildTodayFromSnapshot(input: SnapshotInput): TodaySummary {
   // 6. Insights summary (week revenue and margin when cost prices exist).
   const report = insights(spaces, now, khataCustomers);
 
+  const hasDemoData =
+    spaces.some((s) => Boolean(s.room.isDemo || s.room.round?.isDemo || s.room.history?.some((r) => r.isDemo))) ||
+    daybookRows.some((d) => Boolean(d.isDemo)) ||
+    khataCustomers.some((c) => Boolean(c.isDemo)) ||
+    publicOrders.some((o) => Boolean(o.isDemo));
+
   return {
     today,
     slug,
+    hasDemoData,
+    isDemoStore: spaces.some((s) => Boolean(s.room.isDemo)),
     collections: {
       daybookCash: daySummary.cashIn,
       daybookUpi: daySummary.upiIn,

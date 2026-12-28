@@ -56,6 +56,7 @@ export type PublicOrder = {
   status: "New" | "Confirmed" | "Packed" | "Delivered" | "Declined";
   paid?: boolean;
   khataAdded?: boolean;
+  isDemo?: boolean;
   created_at: number;
   updated_at: number;
 };

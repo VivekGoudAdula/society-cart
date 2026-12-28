@@ -61,7 +61,7 @@ export default function Khata({language,shop,bill}:{language:MerchantLanguage;sh
       {!due.length && <p>{t.noReminders}</p>}
       {due.map(c=>{
         const {balance,days}=outstanding(c.entries)
-        return <div className="line khata-due-row" key={c._id}><span>{t.owesFor(c.name,money(balance),days)}</span>{renderReminderActions(c,true)}</div>
+        return <div className="line khata-due-row" key={c._id}><span>{t.owesFor(c.name,money(balance),days)}{c.isDemo && <span className="demo-tag">Demo</span>}</span>{renderReminderActions(c,true)}</div>
       })}
       <small role="status">{copied}</small>
     </details>
@@ -75,6 +75,7 @@ export default function Khata({language,shop,bill}:{language:MerchantLanguage;sh
       const info=outstanding(c.entries)
       return <div className="line customer-row" key={c._id}>
         <button type="button" className="role-row" aria-pressed={selected===c._id} onClick={()=>{select(c._id);correct('')}}>{c.name} · {c.flat||c.phone||c._id.slice(-5)} · {money(info.balance)} · {info.days} days</button>
+        {c.isDemo && <span className="demo-tag">Demo</span>}
         {renderReminderActions(c,false)}
       </div>
     })}

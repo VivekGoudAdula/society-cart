@@ -48,6 +48,7 @@ export default function Studio({ cart, role, room, send, accountName, membership
           <div>
             <small className="kicker">
               {room.rehearsal ? 'Private demo' : 'Buying round'} · {room.round.status}
+              {room.isDemo && ' · Demo'}
             </small>
             <h2>{title}</h2>
             <p>

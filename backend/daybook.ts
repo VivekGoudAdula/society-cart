@@ -173,6 +173,7 @@ export async function syncAutoDaybookEntries(db: Db, storeId: string) {
           source: "khata",
           date: istDateKey(entry.created_at),
           created_at: entry.created_at,
+          ...(cust.isDemo || entry.isDemo ? { isDemo: true } : {}),
         };
         await daybook.updateOne(
           { store_id: storeId, id: autoId },
@@ -218,6 +219,7 @@ export async function syncAutoDaybookEntries(db: Db, storeId: string) {
         source: "round",
         date: istDateKey(ts),
         created_at: ts,
+        ...(room.isDemo || round.isDemo ? { isDemo: true } : {}),
       };
       await daybook.updateOne(
         { store_id: storeId, id: autoId },

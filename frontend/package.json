@@ -10,6 +10,8 @@
     "build": "tsc --noEmit && vite build && npm run build:api",
     "check:server": "tsc --noEmit --target ES2022 --module esnext --moduleResolution bundler --types node --strict --skipLibCheck ../backend/server.ts",
     "start": "node --env-file-if-exists=../backend/.env ../backend/dist/server.mjs",
+    "seed:demo": "tsx ../backend/seed-demo.ts",
+    "clear:demo": "tsx ../backend/seed-demo.ts --clear",
     "test:e2e": "node e2e.mjs",
     "test:pilot": "node e2e.mjs --split",
     "test:mongo": "tsx --test ../backend/mongo.test.ts",

@@ -41,6 +41,7 @@ type Props = {
   busy: boolean
   unlistedCount: number
   onNavigate: (page: MerchantPage, societyCode?: string) => void
+  onDemoChange?: () => Promise<void> | void
 }
 
 /** Derive a safe local fallback when running outside authenticated Mongo mode. */
@@ -110,6 +111,7 @@ export default function Today({
   busy,
   unlistedCount,
   onNavigate,
+  onDemoChange,
 }: Props) {
   const labels = merchantLabels[language]
   const t = todayLabels[language]
@@ -117,6 +119,8 @@ export default function Today({
   const [summary, setSummary] = useState<TodaySummary | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [copiedNotice, setCopiedNotice] = useState('')
+  const [demoBusy, setDemoBusy] = useState(false)
+  const [demoNotice, setDemoNotice] = useState('')
 
   const merchantName =
     (accountName || room.members.find((m) => m.merchant)?.name || room.store || 'Owner')
@@ -128,26 +132,46 @@ export default function Today({
     return () => window.clearInterval(timer)
   }, [])
 
-  useEffect(() => {
+  async function refreshToday() {
     if (!room.access?.includes('merchant')) return
-    let live = true
-    fetch('/api/ledger', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'today' }),
-    })
-      .then(async (res) => {
-        if (!res.ok) throw Error()
-        const data = (await res.json()) as TodaySummary
-        if (live) setSummary(data)
+    try {
+      const res = await fetch('/api/ledger', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'today' }),
       })
-      .catch(() => {
-        /* Fallback view still displays room-derived metrics while offline. */
-      })
-    return () => {
-      live = false
+      if (!res.ok) return
+      const data = (await res.json()) as TodaySummary
+      setSummary(data)
+    } catch {
+      /* Fallback view still displays room-derived metrics while offline. */
     }
+  }
+
+  useEffect(() => {
+    refreshToday()
   }, [room.token, room.version, room.sharedVersion])
+
+  async function runDemoAction(action: 'loadDemo' | 'clearDemo') {
+    if (demoBusy) return
+    setDemoBusy(true)
+    setDemoNotice('')
+    try {
+      const res = await fetch('/api/ledger', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      })
+      const payload = await res.json()
+      if (!res.ok) throw Error(payload.error || 'Request failed.')
+      await Promise.all([refreshToday(), onDemoChange?.()])
+      setDemoNotice(action === 'loadDemo' ? t.demoLoadedNotice : t.demoClearedNotice)
+    } catch (err) {
+      setDemoNotice((err as Error).message)
+    } finally {
+      setDemoBusy(false)
+    }
+  }
 
   const data = summary ?? fallbackSummary(room, unlistedCount, now)
   const effectiveSlug = summary?.slug || storeSlug
@@ -163,7 +187,7 @@ export default function Today({
     <section className="panel simple-list today-screen">
       <div className="today-header">
         <div>
-          <small>{room.store}</small>
+          <small>{room.store} {room.isDemo && <span className="demo-tag">{t.demoTag}</span>}</small>
           <h2>{t.greeting(merchantName)}</h2>
         </div>
         <span className="today-store-pill">
@@ -222,7 +246,7 @@ export default function Today({
               {data.rounds.pendingDeliveries.slice(0, 2).map((d) => (
                 <div className="today-row" key={d.code}>
                   <span>
-                    <strong>{d.society}</strong> · {t.flatsPending(d.flatsPending)}
+                    <strong>{d.society}</strong> {d.isDemo && <span className="demo-tag">{t.demoTag}</span>} · {t.flatsPending(d.flatsPending)}
                   </span>
                   <button
                     type="button"
@@ -251,7 +275,7 @@ export default function Today({
                 return (
                   <div className="today-row" key={r.code}>
                     <span>
-                      <strong>{r.society}</strong> · {r.title}
+                      <strong>{r.society}</strong> {r.isDemo && <span className="demo-tag">{t.demoTag}</span>} · {r.title}
                     </span>
                     <span className={soon ? 'today-countdown urgent' : 'today-countdown'}>
                       <Clock size={12} /> {t.closingIn(countdown)}
@@ -336,7 +360,7 @@ export default function Today({
               {data.udhaar.topOverdue.map((cust) => (
                 <div className="today-row" key={cust._id}>
                   <span>
-                    <strong>{cust.name}</strong> · {money(cust.balance)}{' '}
+                    <strong>{cust.name}</strong> {cust.isDemo && <span className="demo-tag">{t.demoTag}</span>} · {money(cust.balance)}{' '}
                     <small>{t.overdueFor(cust.days)}</small>
                   </span>
                   {cust.whatsappUrl ? (
@@ -534,6 +558,25 @@ export default function Today({
             {linkStatus && <small role="status">{linkStatus}</small>}
           </div>
         </div>
+      )}
+
+      {room.access?.includes('merchant') && (
+        <details className="settings-card">
+          <summary>
+            {t.settingsTitle}
+            {data.hasDemoData && <span className="demo-tag">{t.demoLoadedBadge}</span>}
+          </summary>
+          <p className="today-subline">{t.demoHint}</p>
+          <div className="inline-actions" style={{ marginTop: 12 }}>
+            <button type="button" className="btn" disabled={demoBusy} onClick={() => runDemoAction('loadDemo')}>
+              {t.loadDemo}
+            </button>
+            <button type="button" className="btn secondary" disabled={demoBusy || !data.hasDemoData} onClick={() => runDemoAction('clearDemo')}>
+              {t.clearDemo}
+            </button>
+          </div>
+          {demoNotice && <small role="status">{demoNotice}</small>}
+        </details>
       )}
     </section>
   )

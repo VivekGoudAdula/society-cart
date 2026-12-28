@@ -11,6 +11,7 @@ export type DaybookEntry = {
   date: string
   created_at: number
   corrects_entry_id?: string
+  isDemo?: boolean
 }
 
 /** Return YYYY-MM-DD in India Standard Time (UTC+05:30). */

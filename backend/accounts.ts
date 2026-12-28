@@ -23,6 +23,13 @@ const derive = (password: string, salt: string) =>
       (err, key) => (err ? reject(err) : resolve(key)),
     ),
   );
+export async function hashAccountPassword(
+  password: string,
+  salt = randomBytes(16).toString("hex"),
+) {
+  const hash = await derive(password, salt);
+  return { salt, hash: hash.toString("hex") };
+}
 const lifetime = 7 * 86400;
 
 export function accounts(db: Database, secure: boolean) {

@@ -17,6 +17,7 @@ export type TodayOverdueCustomer = {
   balance: number
   days: number
   last_reminded_at?: number
+  isDemo?: boolean
   whatsappUrl: string
   reminderText: string
 }
@@ -26,6 +27,7 @@ export type TodayPendingDelivery = {
   society: string
   title: string
   flatsPending: number
+  isDemo?: boolean
 }
 
 export type TodayClosingRound = {
@@ -34,11 +36,14 @@ export type TodayClosingRound = {
   title: string
   deadline: number
   flatsCount: number
+  isDemo?: boolean
 }
 
 export type TodaySummary = {
   today: string
   slug: string
+  hasDemoData?: boolean
+  isDemoStore?: boolean
   collections: {
     daybookCash: number
     daybookUpi: number

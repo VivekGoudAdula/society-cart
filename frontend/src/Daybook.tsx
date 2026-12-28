@@ -285,6 +285,7 @@ export default function Daybook({ language, shop }: { language: MerchantLanguage
                   {t.types[entry.type]}
                 </span>
                 <strong>{money(entry.amount)}</strong>
+                {entry.isDemo && <span className="demo-tag">Demo</span>}
                 {entry.note && <span>{entry.note}</span>}
                 <small>
                   {t.sources[entry.source]}

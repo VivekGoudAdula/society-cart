@@ -18,6 +18,7 @@ export type UnlistedRequest = {
   decisionNote?: string
   decidedAt?: number
   seen?: boolean
+  isDemo?: boolean
 }
 export type BuyingRound = {
   payments?: Record<string, 'Paid' | 'Pending' | 'Expired'>
@@ -35,6 +36,7 @@ export type BuyingRound = {
   orders?: Order[]
   requests?: UnlistedRequest[]
   messages?: { flat: string; name: string; text: string; time: number }[]
+  isDemo?: boolean
 }
 export function extraBill(requests: UnlistedRequest[] = [], flat?: string) {
   return sum(

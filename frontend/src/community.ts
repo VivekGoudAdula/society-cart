@@ -1,6 +1,7 @@
 export type Member = { name: string; flat: string; packs: number[]; merchant?: boolean; approved?: boolean }
 export type Room = {
   rehearsal?: boolean
+  isDemo?: boolean
   storeOwner?:string
   storeCode?:string
   otherReserved?:number[]
