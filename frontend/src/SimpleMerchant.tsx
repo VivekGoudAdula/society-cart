@@ -209,7 +209,7 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
     </section>}
     {page==='khata' && <Khata language={language} shop={room.store} bill={roundBill}/>}
     {page==='reorder' && <Reorder shop={room.store} language={language}/>}
-    {page==='insights' && <Insights add={name=>{setPage('catalogue');openProductForm(shop.products.length);setDraftName(name)}}/>}
+    {page==='insights' && <Insights language={language} add={(name,unit)=>{setPage('catalogue');openProductForm(shop.products.length);setDraftName(name);if(unit)setDraftUnit(unit)}}/>}
     {page==='daybook' && <section className="panel simple-list"><h2>{labels[page]}</h2><p>This page is in development.</p></section>}
     {page === 'catalogue' && <section className="panel simple-list"><div className="section-head"><div><small>Catalogue ({shop.products.length} items)</small><h2>Products and bulk prices</h2></div><div className="inline-actions">{missingStarterCount > 0 && <button className="btn secondary" disabled={busy} onClick={() => run({ action: 'seedCatalogue', revision: shop.revision })}>Load {missingStarterCount} kirana groceries</button>}<button className="btn" onClick={() => openProductForm(shop.products.length)}><PackagePlus size={17} /> Add item</button></div></div>
       <div className="simple-form"><label style={{ flex: 1 }}>Search inventory<input placeholder="Search by item or category (e.g. dal, oil, spices)…" value={query} onChange={(e) => setQuery(e.target.value)} /></label></div>

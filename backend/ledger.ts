@@ -19,8 +19,11 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
   const customers=db.collection<Customer & {store_id:string;created_at:number}>('khataCustomers')
   const clean=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):''
   if(body?.action==='insights'){
-    const spaces=await db.collection<{_id:string;room:Room}>('societies').find({'room.storeOwner':store_id,'room.storeCode':{$exists:true}}).toArray()
-    return reply(200,insights(spaces))
+    const allSpaces=await db.collection<{_id:string;room:Room}>('societies').find({'room.storeOwner':store_id}).toArray()
+    const linked=allSpaces.filter(s=>s.room.storeCode)
+    const spaces=linked.length?linked:allSpaces
+    const khata=await customers.find({store_id},{projection:{entries:1}}).toArray()
+    return reply(200,insights(spaces,Date.now(),khata))
   }
   if(body?.action==='reorder'||body?.action==='orderSupplies'){
     const spaces=await db.collection<{room:Room}>('societies').find({'room.storeOwner':store_id}).toArray()

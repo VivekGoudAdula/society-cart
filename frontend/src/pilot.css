@@ -531,6 +531,11 @@
 .khata-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .khata-actions button, .khata-actions .reminder-btn { min-height: 36px; padding: 6px 12px; font-size: 13px; border-radius: 10px; background: var(--sage); color: var(--green); font-weight: 700; }
 .reminded-tag { font-size: 12px; color: var(--muted); font-weight: 600; }
+.insights-bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 12px; align-items: end; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: #fbfdf9; margin: 10px 0 20px; }
+.insights-bar-col { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; text-align: center; }
+.insights-bar-col small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; font-size: 12px; }
+.insights-bar-track { width: 100%; max-width: 44px; height: 110px; display: flex; align-items: flex-end; background: #e8f1e6; border-radius: 10px; overflow: hidden; }
+.insights-bar-track span { display: block; width: 100%; background: var(--green); border-radius: 8px 8px 0 0; }
 .tier-warn { font-size: 13px; font-weight: 700; color: #b91c1c !important; }
 .merchant-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 14px 0 18px; }
 .merchant-metrics > div { background: var(--sage); padding: 14px 16px; border-radius: 14px; }
