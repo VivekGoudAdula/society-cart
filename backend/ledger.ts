@@ -9,6 +9,7 @@ import {insights} from './insights'
 import {ensureStoreSlug,isValidSlug,type PublicOrder} from './public-store'
 import {extractDaybookEntries,syncAutoDaybookEntries} from './daybook'
 import {istDateKey,type DaybookEntry,type DaybookType} from '../frontend/src/daybookModel'
+import {buildTodaySummary} from './today'
 
 export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_id:string) {
   function reply(status:number,data:unknown){
@@ -21,6 +22,9 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
   try{body=JSON.parse(raw)}catch{return reply(400,{error:'Invalid entry.'})}
   const customers=db.collection<Customer & {store_id:string;created_at:number}>('khataCustomers')
   const clean=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):''
+  if(body?.action==='today'){
+    return reply(200,await buildTodaySummary(db,store_id))
+  }
   if(body?.action==='insights'){
     const allSpaces=await db.collection<{_id:string;room:Room}>('societies').find({'room.storeOwner':store_id}).toArray()
     const linked=allSpaces.filter(s=>s.room.storeCode)

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, Download, PackagePlus, Pencil, Plus, Printer, QrCode as QrIcon, Share2, Trash2 } from 'lucide-react'
+import { Check, Download, PackagePlus, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
 import {
   merchantLabels,
   publicOrderStatuses,
   publicStoreLabels,
+  todayLabels,
   type MerchantPage,
   type MerchantLanguage,
   type PublicOrderStatus,
@@ -13,6 +14,7 @@ import Khata, {type RoundBill} from './Khata'
 import Reorder from './Reorder'
 import Insights from './Insights'
 import Daybook from './Daybook'
+import Today from './Today'
 import { Dialog } from './Shared'
 import { buildPosterPng, QrCode } from './qr'
 import type { Room, RequestData } from './community'
@@ -29,7 +31,7 @@ import {
   type Product,
 } from './catalog'
 
-type Props = { room: Room; send: (body: RequestData) => Promise<boolean>; memberships?:{token:string;code:string;label:string}[]; switchMembership?:(token:string)=>void }
+type Props = { room: Room; accountName?: string; send: (body: RequestData) => Promise<boolean>; memberships?:{token:string;code:string;label:string}[]; switchMembership?:(token:string)=>void }
 type GroupedUnlisted = {
   key: string
   normalizedName: string
@@ -94,8 +96,15 @@ async function ledgerCall(body: Record<string, unknown>) {
   if (!res.ok) throw Error(data.error || 'Request failed.')
   return data
 }
-export default function SimpleMerchant({ room, send, memberships, switchMembership }: Props) {
-  const [page, setPage] = useState<MerchantPage>('today')
+export default function SimpleMerchant({ room, accountName, send, memberships, switchMembership }: Props) {
+  const [page, setPage] = useState<MerchantPage>(() => {
+    const next = sessionStorage.getItem('sc-merchant-next-page')
+    if (next && next in merchantLabels.en) {
+      sessionStorage.removeItem('sc-merchant-next-page')
+      return next as MerchantPage
+    }
+    return 'today'
+  })
   const [language,setLanguage] = useState<MerchantLanguage>(() => {
     const saved = localStorage.getItem('sc-merchant-language')
     return saved === 'hi' || saved === 'te' ? saved : 'en'
@@ -162,6 +171,7 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
   const [draftRetail, setDraftRetail] = useState('')
   const [draftCost, setDraftCost] = useState('')
   const [draftStock, setDraftStock] = useState('20')
+  const [draftThreshold, setDraftThreshold] = useState('')
   const [draftSteps, setDraftSteps] = useState<{ min: string; rate: string }[]>([])
   const [query, setQuery] = useState('')
   const [activeGroup, setActiveGroup] = useState<{ key: string; mode: 'catalogue' | 'source' } | null>(null)
@@ -199,6 +209,7 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
       setDraftRetail(String(existing.retail))
       setDraftCost(existing.costPrice !== undefined ? String(existing.costPrice) : '')
       setDraftStock(String(existing.stock))
+      setDraftThreshold(existing.threshold !== undefined ? String(existing.threshold) : '')
       setDraftSteps(existing.steps.map((s) => ({ min: String(s.min), rate: String(s.rate) })))
     } else {
       setDraftName('')
@@ -208,6 +219,7 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
       setDraftRetail('100')
       setDraftCost('')
       setDraftStock('25')
+      setDraftThreshold('')
       setDraftSteps(suggestTiers(100, 1, 'kg').map((s) => ({ min: String(s.min), rate: String(s.rate) })))
     }
   }
@@ -218,9 +230,11 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
     const retail = Number(draftRetail)
     const pack = Number(draftPack)
     const stock = Number(draftStock)
+    const threshold = draftThreshold.trim() === '' ? (shop.products[editingIndex]?.threshold ?? 5) : Number(draftThreshold)
     const cost = draftCost.trim() === '' ? undefined : Number(draftCost)
     if (!Number.isSafeInteger(retail) || retail < 1) return setFormError('Enter a valid whole-rupee retail pack price.')
     if (!Number.isFinite(pack) || pack <= 0) return setFormError('Enter a valid pack size.')
+    if (!Number.isSafeInteger(threshold) || threshold < 0) return setFormError('Enter a valid non-negative low-stock threshold.')
     if (cost !== undefined && (!Number.isFinite(cost) || cost < 0)) return setFormError('Enter a valid cost price.')
     const retailBase = toBaseRate(retail, { pack, unit: draftUnit })
     const parsedSteps: { min: number; rate: number }[] = []
@@ -246,7 +260,7 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
       retail,
       ...(cost !== undefined ? { costPrice: Number(cost.toFixed(2)) } : {}),
       stock,
-      threshold: existing?.threshold ?? 5,
+      threshold,
       active: existing ? existing.active : true,
       words: existing?.words ?? draftName.trim().toLowerCase(),
       steps: parsedSteps,
@@ -267,40 +281,44 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
         {key==='rounds' && totalRoundBadges>0 && <span className="nav-badge">{totalRoundBadges}</span>}
       </button>)}
     </nav>
-    {page==='today' && <section className="panel simple-list"><small>{room.store}</small><h2>{labels.today}</h2>
-      <p>Store code <strong>{room.storeCode || room.code}</strong></p>
-      <button className="role-row" onClick={()=>setPage('rounds')}>{labels.rounds} · {unlistedGroups.length + newPublicCount} pending</button>
-      <button className="role-row" onClick={()=>setPage('stock')}>{labels.stock} · {shop.products.filter(p=>p.stock<=p.threshold).length} items low on stock</button>
-      <div className="qr-card">
-        <div className="qr-box">
-          <QrCode value={storeUrl} size={172} label={`${room.store} QR`} />
-        </div>
-        <div className="qr-details">
-          <h3><QrIcon size={18} /> {tPub.storeLinkTitle}</h3>
-          <small>{storeUrl}</small>
-          <form className="simple-form" onSubmit={async (e) => {
-            e.preventDefault()
-            setLinkStatus('')
-            try {
-              const res = await ledgerCall({ action: 'setSlug', slug: slugDraft })
-              setStoreSlug(res.slug)
-              setSlugDraft(res.slug)
-              setLinkStatus(tPub.slugSaved)
-            } catch (err) {
-              setLinkStatus((err as Error).message)
+    {page==='today' && <>
+      <Today
+        room={room}
+        accountName={accountName}
+        language={language}
+        storeSlug={storeSlug}
+        slugDraft={slugDraft}
+        setSlugDraft={setSlugDraft}
+        linkStatus={linkStatus}
+        setLinkStatus={setLinkStatus}
+        onSaveSlug={async (e) => {
+          e.preventDefault()
+          setLinkStatus('')
+          try {
+            const res = await ledgerCall({ action: 'setSlug', slug: slugDraft })
+            setStoreSlug(res.slug)
+            setSlugDraft(res.slug)
+            setLinkStatus(tPub.slugSaved)
+          } catch (err) {
+            setLinkStatus((err as Error).message)
+          }
+        }}
+        onOpenPoster={() => setPosterOpen(true)}
+        busy={busy}
+        unlistedCount={unlistedGroups.length}
+        onNavigate={(targetPage, societyCode) => {
+          setRoundBill(undefined)
+          if (societyCode && societyCode !== room.code && memberships && switchMembership) {
+            const match = memberships.find((m) => m.code === societyCode)
+            if (match) {
+              sessionStorage.setItem('sc-merchant-next-page', targetPage)
+              switchMembership(match.token)
+              return
             }
-          }}>
-            <label>{tPub.storeSlugLabel}<input required minLength={2} maxLength={48} value={slugDraft} onChange={(e) => setSlugDraft(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))} /></label>
-            <button type="submit" disabled={busy}>{tPub.saveSlug}</button>
-          </form>
-          <div className="inline-actions" style={{ marginTop: 10 }}>
-            <button type="button" onClick={() => navigator.clipboard.writeText(storeUrl).then(() => setLinkStatus(tPub.linkCopied), () => {})}><Copy size={15} /> {tPub.copyLink}</button>
-            <a className="btn secondary" href={'https://wa.me/?text=' + encodeURIComponent(`${room.store}\n${tPub.posterLines[0]}\n${storeUrl}`)} target="_blank" rel="noopener noreferrer"><Share2 size={15} /> {tPub.shareWhatsapp}</a>
-            <button type="button" className="btn" onClick={() => setPosterOpen(true)}><Download size={15} /> {tPub.downloadPoster}</button>
-          </div>
-          {linkStatus && <small role="status">{linkStatus}</small>}
-        </div>
-      </div>
+          }
+          setPage(targetPage)
+        }}
+      />
       {posterOpen && (
         <Dialog title={room.store} close={() => setPosterOpen(false)}>
           <div className="poster-preview">
@@ -324,7 +342,7 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
           </div>
         </Dialog>
       )}
-    </section>}
+    </>}
     {page==='khata' && <Khata language={language} shop={room.store} bill={roundBill}/>}
     {page==='reorder' && <Reorder shop={room.store} language={language}/>}
     {page==='insights' && <Insights language={language} add={(name,unit)=>{setPage('catalogue');openProductForm(shop.products.length);setDraftName(name);if(unit)setDraftUnit(unit)}}/>}
@@ -344,6 +362,7 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
             <label>Retail ₹ (per pack)<input required type="number" min="1" value={draftRetail} onChange={(e) => setDraftRetail(e.target.value)} />{draftRetailBase > 0 && <small>= {money(draftRetailBase)}/{draftBaseUnit}</small>}</label>
             <label>Cost price ₹/{draftBaseUnit} (private)<input type="number" min="0" step="0.01" placeholder="Optional" value={draftCost} onChange={(e) => setDraftCost(e.target.value)} />{draftCost.trim() !== '' && Number.isFinite(Number(draftCost)) && <small>= {money(toPackRate(Number(draftCost), draftSpec))} per {draftPackNum} {draftUnit} pack</small>}</label>
             {editingIndex === shop.products.length && <label>Stock (packs)<input required type="number" min="0" value={draftStock} onChange={(e) => setDraftStock(e.target.value)} /></label>}
+            <label>{todayLabels[language].lowStockThresholdLabel}<input type="number" min="0" placeholder="5" value={draftThreshold} onChange={(e) => setDraftThreshold(e.target.value)} /></label>
           </div>
           <div className="tier-table">
             <div className="section-head" style={{ width: '100%' }}>

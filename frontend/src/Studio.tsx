@@ -77,7 +77,7 @@ export default function Studio({ cart, role, room, send, accountName, membership
         {role === 'coordinator' ? (
           <SimpleCoordinator room={room} send={send} />
         ) : role === 'merchant' ? (
-          <SimpleMerchant room={room} send={send} memberships={memberships} switchMembership={switchMembership} />
+          <SimpleMerchant room={room} send={send} accountName={accountName} memberships={memberships} switchMembership={switchMembership} />
         ) : (
           <Resident room={room} cart={cart} send={send} />
         )}

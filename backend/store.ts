@@ -173,9 +173,13 @@ export function merchant(s: State, b: any) {
       ),
       "Use a unique product name.",
     );
+    const threshold =
+      p.threshold === undefined || p.threshold === null || p.threshold === ""
+        ? 5
+        : Number(p.threshold);
     ensure(
       integer(p.retail, 1) &&
-        integer(p.threshold) &&
+        integer(threshold) &&
         Number.isFinite(p.pack) &&
         p.pack > 0 &&
         p.pack <= 10000 &&
@@ -223,7 +227,7 @@ export function merchant(s: State, b: any) {
       ...(hasCost ? { costPrice: Number(p.costPrice) } : {}),
       steps,
       active: p.active === true,
-      threshold: p.threshold,
+      threshold,
       words:
         current && current.name === name ? current.words : name.toLowerCase(),
     };
