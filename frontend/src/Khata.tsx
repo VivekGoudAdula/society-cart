@@ -10,11 +10,11 @@ async function api(action:string,fields:Record<string,unknown>={}){
   if(!r.ok)throw Error(data.error)
   return data
 }
-export type RoundBill={society:string;round:number;flat:string;amount:number}
+export type RoundBill={society?:string;round?:number;flat?:string;amount:number;publicOrderId?:string;customerName?:string;customerPhone?:string}
 export default function Khata({language,shop,bill}:{language:MerchantLanguage;shop:string;bill?:RoundBill}){
   const t=khataLabels[language]
-  const [customers,list]=useState<Customer[]>([]),[selected,select]=useState(''),[search,filter]=useState(''),[sort,order]=useState<'balance'|'days'>('balance')
-  const [text,typeText]=useState(''),[amount,setAmount]=useState(bill?String(bill.amount):''),[note,setNote]=useState(bill?'Round '+bill.round+' · Flat '+bill.flat:''),[kind,setKind]=useState('credit'),[source,setSource]=useState(bill?'round':'manual')
+  const [customers,list]=useState<Customer[]>([]),[selected,select]=useState(''),[search,filter]=useState(bill?.customerName||''),[sort,order]=useState<'balance'|'days'>('balance')
+  const [text,typeText]=useState(''),[amount,setAmount]=useState(bill?String(bill.amount):''),[note,setNote]=useState(bill?.publicOrderId?`Store order · ${bill.customerName||''}`:bill?`Round ${bill.round} · Flat ${bill.flat}`:''),[kind,setKind]=useState('credit'),[source,setSource]=useState<'manual'|'voice'|'round'|'public'>(bill?.publicOrderId?'public':bill?'round':'manual')
   const [review,preview]=useState(''),[corrects,correct]=useState(''),[error,fail]=useState(''),[busy,lock]=useState(false)
   const customer=customers.find(c=>c._id===selected)
   const [upi,setUpi]=useState(''),[upiDraft,editUpi]=useState(''),[copied,copyStatus]=useState(''),[phoneDraft,setPhoneDraft]=useState('')
@@ -25,7 +25,7 @@ export default function Khata({language,shop,bill}:{language:MerchantLanguage;sh
   useEffect(()=>{load().catch(e=>fail(e.message))},[])
   async function act(fn:()=>Promise<void>){if(busy)return;lock(true);fail('');try{await fn()}catch(e){fail((e as Error).message)}finally{lock(false)}}
   async function parse(message:string,inputSource:string){
-    typeText(message);setSource(inputSource);preview('');correct('')
+    typeText(message);setSource(inputSource as typeof source);preview('');correct('')
     await act(async()=>{
       const draft=await api('extract',{text:message})
       setAmount(draft.amount?String(draft.amount):'');setNote(draft.note);setKind(draft.type);select('')
@@ -78,8 +78,8 @@ export default function Khata({language,shop,bill}:{language:MerchantLanguage;sh
         {renderReminderActions(c,false)}
       </div>
     })}
-    <details><summary>Add customer</summary><form className="simple-form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=Object.fromEntries(new FormData(form));act(async()=>{const r=await api('customer',data);await load();select(r.id);filter('');form.reset()})}}>
-      <label>Customer name<input required name="name" maxLength={80}/></label><label>Phone<input name="phone" type="tel"/></label><label>Flat<input name="flat"/></label>
+    <details open={Boolean(bill?.customerName && !rows.length)}><summary>Add customer</summary><form className="simple-form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=Object.fromEntries(new FormData(form));act(async()=>{const r=await api('customer',data);await load();select(r.id);filter('');form.reset()})}}>
+      <label>Customer name<input required name="name" maxLength={80} defaultValue={bill?.customerName||''}/></label><label>Phone<input name="phone" type="tel" defaultValue={bill?.customerPhone||''}/></label><label>Flat<input name="flat" defaultValue={bill?.flat||''}/></label>
       <label>Preferred language<select name="language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="te">తెలుగు</option></select></label><button>Add customer</button></form></details>
     {customer && <><h3>{customer.name} · {money(selectedBalance)}</h3>
       {renderReminderActions(customer,true)}

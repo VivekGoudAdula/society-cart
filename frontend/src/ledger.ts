@@ -1,4 +1,4 @@
-export type Entry = {id:string; type:'credit'|'payment'; amount:number; note:string; source:'manual'|'voice'|'round'; created_at:number; corrects_entry_id?:string}
+export type Entry = {id:string; type:'credit'|'payment'; amount:number; note:string; source:'manual'|'voice'|'round'|'public'; created_at:number; corrects_entry_id?:string}
 export type Customer = {_id:string; name:string; phone:string; flat:string; preferred_language:string; last_reminded_at?:number; entries:Entry[]}
 export function customerMatch(customer:Customer, query:string){
   const fold=(s:string)=>s.normalize('NFKC').toLocaleLowerCase().trim()

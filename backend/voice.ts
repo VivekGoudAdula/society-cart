@@ -1,6 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { clientIp, createRateLimiter } from './public-store'
 
-export async function voiceRequest(req: IncomingMessage, res: ServerResponse) {
+const allowPublicVoice = createRateLimiter(12)
+
+export async function voiceRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  authorizePublic?: (storeSlug: string) => Promise<boolean>,
+) {
   function reply(status: number, data: object) {
     res.writeHead(status, {'Content-Type':'application/json'})
     res.end(JSON.stringify(data))
@@ -15,6 +22,13 @@ export async function voiceRequest(req: IncomingMessage, res: ServerResponse) {
   let data
   try { data = JSON.parse(Buffer.concat(chunks).toString()) }
   catch { return reply(400,{error:'Invalid recording.'}) }
+  if (authorizePublic) {
+    const slug = typeof data?.storeSlug === 'string' ? data.storeSlug.trim().toLowerCase() : ''
+    if (!slug || !(await authorizePublic(slug))) return reply(403, { error: 'Sign in as the store owner.' })
+    if (data?.action !== 'available' && !allowPublicVoice(clientIp(req))) {
+      return reply(429, { error: 'Please wait a minute before recording again.' })
+    }
+  }
   const key = process.env.SARVAM_API_KEY?.trim()
   if (data?.action === 'available') return reply(200,{available:Boolean(key)})
   if (!key) return reply(503,{error:'Voice is unavailable. Please type your entry.'})

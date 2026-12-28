@@ -1,10 +1,19 @@
-import { useState } from 'react'
-import { Check, PackagePlus, Pencil, Plus, Trash2 } from 'lucide-react'
-import { merchantLabels, type MerchantPage, type MerchantLanguage } from './merchantLanguage'
+import { useEffect, useState } from 'react'
+import { Check, Copy, Download, PackagePlus, Pencil, Plus, Printer, QrCode as QrIcon, Share2, Trash2 } from 'lucide-react'
+import {
+  merchantLabels,
+  publicOrderStatuses,
+  publicStoreLabels,
+  type MerchantPage,
+  type MerchantLanguage,
+  type PublicOrderStatus,
+} from './merchantLanguage'
 import { VoiceButton } from './VoiceButton'
 import Khata, {type RoundBill} from './Khata'
 import Reorder from './Reorder'
 import Insights from './Insights'
+import { Dialog } from './Shared'
+import { buildPosterPng, QrCode } from './qr'
 import type { Room, RequestData } from './community'
 import { compile, extraBill, tierProgress, when, type UnlistedRequest } from './buying'
 import { money, sum } from './round'
@@ -59,6 +68,31 @@ function groupUnlisted(room: Room): GroupedUnlisted[] {
     }))
     .sort((a, b) => b.flatsCount - a.flatsCount || b.totalQuantity - a.totalQuantity)
 }
+type PublicOrderRow = {
+  _id: string
+  name: string
+  phone: string
+  flat: string
+  estimatedTotal: number
+  status: PublicOrderStatus
+  paid?: boolean
+  khataAdded?: boolean
+  created_at: number
+  items: (
+    | { kind: 'matched'; name: string; quantity: number; lineTotal: number }
+    | { kind: 'requested'; itemName: string; requestedQuantity: number; requestedUnit: string }
+  )[]
+}
+async function ledgerCall(body: Record<string, unknown>) {
+  const res = await fetch('/api/ledger', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const data = await res.json()
+  if (!res.ok) throw Error(data.error || 'Request failed.')
+  return data
+}
 export default function SimpleMerchant({ room, send, memberships, switchMembership }: Props) {
   const [page, setPage] = useState<MerchantPage>('today')
   const [language,setLanguage] = useState<MerchantLanguage>(() => {
@@ -66,7 +100,32 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
     return saved === 'hi' || saved === 'te' ? saved : 'en'
   })
   const labels = merchantLabels[language]
+  const tPub = publicStoreLabels[language]
   const [roundBill,setRoundBill]=useState<RoundBill>()
+  const [storeSlug, setStoreSlug] = useState(() =>
+    room.store.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'store',
+  )
+  const [slugDraft, setSlugDraft] = useState(storeSlug)
+  const [linkStatus, setLinkStatus] = useState('')
+  const [publicOrders, setPublicOrders] = useState<PublicOrderRow[]>([])
+  const [posterOpen, setPosterOpen] = useState(false)
+  const newPublicCount = publicOrders.filter((o) => o.status === 'New').length
+  async function loadPublicOrders() {
+    if (!room.access?.includes('merchant')) return
+    try {
+      const data = await ledgerCall({ action: 'publicOrders' })
+      if (data.slug) {
+        setStoreSlug(data.slug)
+        setSlugDraft((prev) => (prev ? data.slug : prev))
+      }
+      if (Array.isArray(data.orders)) setPublicOrders(data.orders)
+    } catch {
+      // Public orders require authenticated merchant backend; local Vite demo leaves empty.
+    }
+  }
+  useEffect(() => {
+    loadPublicOrders()
+  }, [room.token, page])
   const [delivery,setDelivery] = useState('')
   const stockLine = /^(.+?)\s+(\d+(?:\.\d+)?)\s*(kg|kilograms?|l|litres?|pc|packs?)(?:\s+(?:aaya|received))?[.!]?$/i.exec(delivery.trim())
   const stockIndex = stockLine ? room.shop.products.findIndex(p=>[p.name,...p.words.split('|')].some(word=>word.toLowerCase()===stockLine[1].toLowerCase())) : -1
@@ -195,17 +254,75 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
       setEditingIndex(null)
     }
   }
+  const storeUrl = `${location.origin}/#/s/${storeSlug}`
+  const totalRoundBadges = unlistedGroups.length + newPublicCount
   return <section className="simple-workspace merchant-workspace">
     <nav className="simple-nav" aria-label="Store owner pages">
       <select aria-label="Shop language" value={language} onChange={e=>{ const value=e.target.value as MerchantLanguage; setLanguage(value); localStorage.setItem('sc-merchant-language',value) }}>
         <option value="en">English</option><option value="hi">हिन्दी</option><option value="te">తెలుగు</option>
       </select>
-      {(Object.keys(labels) as MerchantPage[]).map(key=><button key={key} aria-pressed={page===key} onClick={()=>{setRoundBill(undefined);setPage(key)}}>{labels[key]}</button>)}
+      {(Object.keys(labels) as MerchantPage[]).map(key=><button key={key} aria-pressed={page===key} onClick={()=>{setRoundBill(undefined);setPage(key)}}>
+        {labels[key]}
+        {key==='rounds' && totalRoundBadges>0 && <span className="nav-badge">{totalRoundBadges}</span>}
+      </button>)}
     </nav>
     {page==='today' && <section className="panel simple-list"><small>{room.store}</small><h2>{labels.today}</h2>
       <p>Store code <strong>{room.storeCode || room.code}</strong></p>
-      <button className="role-row" onClick={()=>setPage('rounds')}>{labels.rounds} · {unlistedGroups.length} items awaiting a response</button>
+      <button className="role-row" onClick={()=>setPage('rounds')}>{labels.rounds} · {unlistedGroups.length + newPublicCount} pending</button>
       <button className="role-row" onClick={()=>setPage('stock')}>{labels.stock} · {shop.products.filter(p=>p.stock<=p.threshold).length} items low on stock</button>
+      <div className="qr-card">
+        <div className="qr-box">
+          <QrCode value={storeUrl} size={172} label={`${room.store} QR`} />
+        </div>
+        <div className="qr-details">
+          <h3><QrIcon size={18} /> {tPub.storeLinkTitle}</h3>
+          <small>{storeUrl}</small>
+          <form className="simple-form" onSubmit={async (e) => {
+            e.preventDefault()
+            setLinkStatus('')
+            try {
+              const res = await ledgerCall({ action: 'setSlug', slug: slugDraft })
+              setStoreSlug(res.slug)
+              setSlugDraft(res.slug)
+              setLinkStatus(tPub.slugSaved)
+            } catch (err) {
+              setLinkStatus((err as Error).message)
+            }
+          }}>
+            <label>{tPub.storeSlugLabel}<input required minLength={2} maxLength={48} value={slugDraft} onChange={(e) => setSlugDraft(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))} /></label>
+            <button type="submit" disabled={busy}>{tPub.saveSlug}</button>
+          </form>
+          <div className="inline-actions" style={{ marginTop: 10 }}>
+            <button type="button" onClick={() => navigator.clipboard.writeText(storeUrl).then(() => setLinkStatus(tPub.linkCopied), () => {})}><Copy size={15} /> {tPub.copyLink}</button>
+            <a className="btn secondary" href={'https://wa.me/?text=' + encodeURIComponent(`${room.store}\n${tPub.posterLines[0]}\n${storeUrl}`)} target="_blank" rel="noopener noreferrer"><Share2 size={15} /> {tPub.shareWhatsapp}</a>
+            <button type="button" className="btn" onClick={() => setPosterOpen(true)}><Download size={15} /> {tPub.downloadPoster}</button>
+          </div>
+          {linkStatus && <small role="status">{linkStatus}</small>}
+        </div>
+      </div>
+      {posterOpen && (
+        <Dialog title={room.store} close={() => setPosterOpen(false)}>
+          <div className="poster-preview">
+            <small className="kicker">Society Cart</small>
+            <h2>{room.store}</h2>
+            <QrCode value={storeUrl} size={260} label={`${room.store} A4 poster QR`} />
+            {tPub.posterLines.map((line) => <p key={line}>{line}</p>)}
+            <small>{storeUrl}</small>
+            <div className="inline-actions no-print">
+              <button type="button" className="btn" onClick={() => window.print()}><Printer size={16} /> {tPub.printPoster}</button>
+              <button type="button" className="btn secondary" onClick={() => {
+                const href = buildPosterPng({ store: room.store, url: storeUrl })
+                if (!href) return
+                const a = document.createElement('a')
+                a.href = href
+                a.download = `poster-${storeSlug}.png`
+                a.click()
+              }}><Download size={16} /> {tPub.downloadPng}</button>
+              <button type="button" onClick={() => setPosterOpen(false)}>{tPub.closePoster}</button>
+            </div>
+          </div>
+        </Dialog>
+      )}
     </section>}
     {page==='khata' && <Khata language={language} shop={room.store} bill={roundBill}/>}
     {page==='reorder' && <Reorder shop={room.store} language={language}/>}
@@ -402,6 +519,67 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
           ))}
         </div>
       )}
+      <div className="unlisted-section store-orders-section">
+        <div className="section-head">
+          <div>
+            <h3>{tPub.storeOrdersTitle} {newPublicCount > 0 && <span className="status-tag unlisted">{newPublicCount} New</span>}</h3>
+          </div>
+        </div>
+        {!publicOrders.length ? <p>{tPub.noStoreOrders}</p> : publicOrders.map((ord) => (
+          <div className="unlisted-card" key={ord._id}>
+            <div className="unlisted-row">
+              <div>
+                <strong>{ord.name}</strong> · {ord.phone}{ord.flat ? ` · ${ord.flat}` : ''}{' '}
+                <span className={'status-tag ' + (ord.status === 'Delivered' || ord.status === 'Confirmed' || ord.status === 'Packed' ? 'confirmed' : ord.status === 'Declined' ? 'declined' : 'unlisted')}>
+                  {ord.status}
+                </span>
+                {ord.paid && <span className="status-tag matched" style={{ marginLeft: 6 }}>{tPub.paidLabel}</span>}
+                <small>
+                  {when(ord.created_at)} · <strong>{money(ord.estimatedTotal)}</strong> ·{' '}
+                  {ord.items.map((it) => it.kind === 'matched' ? `${it.name} × ${it.quantity}` : `${it.itemName} (${it.requestedQuantity} ${it.requestedUnit} ${tPub.requestedTag})`).join(', ')}
+                </small>
+              </div>
+              <div className="inline-actions" style={{ marginTop: 0 }}>
+                <select
+                  aria-label={'Order status for ' + ord.name}
+                  value={ord.status}
+                  onChange={async (e) => {
+                    const status = e.target.value as PublicOrderStatus
+                    try {
+                      await ledgerCall({ action: 'publicOrderStatus', orderId: ord._id, status })
+                      await loadPublicOrders()
+                    } catch {}
+                  }}
+                >
+                  {publicOrderStatuses.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+                {!ord.paid && ord.status !== 'Declined' && (
+                  <>
+                    <button type="button" onClick={async () => {
+                      await ledgerCall({ action: 'publicOrderStatus', orderId: ord._id, paid: true })
+                      await loadPublicOrders()
+                    }}>{tPub.markPaid}</button>
+                    {!ord.khataAdded && ord.estimatedTotal>0 ? (
+                      <button type="button" onClick={() => {
+                        setRoundBill({
+                          amount: ord.estimatedTotal,
+                          publicOrderId: ord._id,
+                          customerName: ord.name,
+                          customerPhone: ord.phone,
+                          flat: ord.flat,
+                        })
+                        setPage('khata')
+                      }}>{tPub.addToKhata}</button>
+                    ) : (
+                      <small className="reminded-tag">{tPub.addedToKhata}</small>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
     </section>}
     {page === 'fulfilment' && <section className="panel simple-list"><small>Fulfilment</small><h2>{round.status === 'Open' ? 'Waiting for coordinator to compile' : 'Confirm bags and delivery'}</h2>
       {flats.map((flat) => <div className="delivery-row" key={flat.flat}><strong>{flat.flat}</strong><span>{flat.packs.map((count,index) => count ? count + ' × ' + goods[index].name : '').filter(Boolean).join(', ')}</span><button disabled={busy || round.status === 'Open'} onClick={() => run({ action: 'checkBag', flat: flat.flat, ready: !round.prepared?.includes(flat.flat) })}>{round.prepared?.includes(flat.flat) ? 'Prepared' : 'Mark prepared'}</button></div>)}

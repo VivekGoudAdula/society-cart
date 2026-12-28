@@ -6,6 +6,7 @@ import type { Room } from './room-api'
 import {compile,extraBill} from '../frontend/src/buying'
 import {purchaseList} from './reorder'
 import {insights} from './insights'
+import {ensureStoreSlug,isValidSlug,type PublicOrder} from './public-store'
 
 export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_id:string) {
   function reply(status:number,data:unknown){
@@ -40,13 +41,54 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
     const history=await orders.find({store_id},{sort:{at:-1},limit:20,projection:{_id:0,at:1,list:1}}).toArray()
     return reply(200,{rows,last:history[0]?.at||null,history})
   }
-  const settings=db.collection<{_id:string;upi:string}>('merchantSettings')
-  if(body?.action==='settings')return reply(200,{upi:(await settings.findOne({_id:store_id}))?.upi||''})
+  const settings=db.collection<{_id:string;upi?:string;slug?:string}>('merchantSettings')
+  async function getStoreMaster(){
+    const master=await db.collection<{room:Room}>('societies').findOne({'room.storeOwner':store_id,'room.storeCode':{$exists:false}})
+      ?? await db.collection<{room:Room}>('societies').findOne({'room.storeOwner':store_id})
+    return master?.room
+  }
+  if(body?.action==='settings'){
+    const doc=await settings.findOne({_id:store_id})
+    const room=await getStoreMaster()
+    const slug=doc?.slug || (room?await ensureStoreSlug(db,store_id,room.store):'')
+    const newPublicCount=await db.collection<PublicOrder>('publicOrders').countDocuments({store_id,status:'New'})
+    return reply(200,{upi:doc?.upi||'',slug,newPublicCount})
+  }
   if(body?.action==='setUpi'){
     const upi=clean(body.upi,100)
     if(upi&&!/^[\w.\-]+@[a-z\d.\-]{2,}$/i.test(upi))return reply(400,{error:'Enter a UPI ID such as shop@bank.'})
     await settings.updateOne({_id:store_id},{$set:{upi}},{upsert:true})
     return reply(200,{upi})
+  }
+  if(body?.action==='setSlug'){
+    const slug=clean(body.slug,48).toLowerCase()
+    if(!isValidSlug(slug))return reply(400,{error:'Use 2–48 lowercase letters, numbers, or hyphens for the store link.'})
+    const conflict=await settings.findOne({slug,_id:{$ne:store_id}})
+    if(conflict)return reply(409,{error:'That store link is already in use. Choose another.'})
+    await settings.updateOne({_id:store_id},{$set:{slug}},{upsert:true})
+    return reply(200,{slug})
+  }
+  if(body?.action==='publicOrders'){
+    const doc=await settings.findOne({_id:store_id},{projection:{slug:1}})
+    const room=await getStoreMaster()
+    const slug=doc?.slug || (room?await ensureStoreSlug(db,store_id,room.store):'')
+    const orders=await db.collection<PublicOrder>('publicOrders').find({store_id},{sort:{created_at:-1},limit:50,projection:{store_id:0}}).toArray()
+    const newCount=orders.filter(o=>o.status==='New').length
+    return reply(200,{slug,newCount,orders})
+  }
+  if(body?.action==='publicOrderStatus'){
+    const orderId=clean(body.orderId,100)
+    const status=clean(body.status,20) as PublicOrder['status']
+    if(!orderId)return reply(400,{error:'Select an order.'})
+    const patch:Partial<PublicOrder>={updated_at:Date.now()}
+    if(status){
+      if(!['New','Confirmed','Packed','Delivered','Declined'].includes(status))return reply(400,{error:'Invalid order status.'})
+      patch.status=status
+    }
+    if(typeof body.paid==='boolean')patch.paid=body.paid
+    const updated=await db.collection<PublicOrder>('publicOrders').updateOne({_id:orderId,store_id},{$set:patch})
+    if(!updated.matchedCount)return reply(404,{error:'Order not found.'})
+    return reply(200,{ok:true})
   }
   if(body?.action==='list') return reply(200,await customers.find({store_id},{projection:{store_id:0}}).toArray())
   if(body?.action==='customer'){
@@ -104,8 +146,20 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
     if(body.amount!==total || body.type!=='credit')return reply(409,{error:'Reopen the bill to confirm its current amount.'})
     body.id='round:'+society._id+':'+round.id+':'+flat
   }
+  if(body.source==='public'){
+    const publicOrderId=clean(body.publicOrderId,100)
+    const pubOrder=await db.collection<PublicOrder>('publicOrders').findOne({_id:publicOrderId,store_id})
+    if(!pubOrder || pubOrder.status==='Declined' || pubOrder.paid || pubOrder.khataAdded)
+      return reply(409,{error:'Only an unpaid store order can be added to Khata.'})
+    if(body.amount!==pubOrder.estimatedTotal || body.type!=='credit')
+      return reply(409,{error:'Confirm the exact order amount to add credit.'})
+    body.id='public:'+publicOrderId
+  }
   if(body.corrects && !existing.entries.some(e=>e.id===body.corrects)) return reply(400,{error:'Choose an original entry.'})
-  const entry:Entry={id:body.id,amount:body.amount,type:body.type,note:clean(body.note,240),source:['voice','round'].includes(body.source)?body.source:'manual',created_at:Date.now(),...(body.corrects?{corrects_entry_id:body.corrects}:{})}
+  const entry:Entry={id:body.id,amount:body.amount,type:body.type,note:clean(body.note,240),source:['voice','round','public'].includes(body.source)?body.source:'manual',created_at:Date.now(),...(body.corrects?{corrects_entry_id:body.corrects}:{})}
   const result=await customers.updateOne({...scope,'entries.id':{$ne:entry.id}},{$push:{entries:entry}})
+  if(result.modifiedCount && body.source==='public'){
+    await db.collection<PublicOrder>('publicOrders').updateOne({_id:clean(body.publicOrderId,100),store_id},{$set:{khataAdded:true,updated_at:Date.now()}})
+  }
   return reply(result.modifiedCount?201:409,result.modifiedCount?{ok:true}:{error:'Entry already recorded. Refresh the statement.'})
 }

@@ -7,6 +7,7 @@ import { accounts } from "./accounts";
 import { roomApi } from "./room-api";
 import { voiceRequest } from "./voice";
 import { ledger } from "./ledger";
+import { findStoreBySlug, publicStoreApi } from "./public-store";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const dist = resolve(root, "frontend/dist");
@@ -73,6 +74,9 @@ const server = createServer(async (req, res) => {
         req.headers["content-type"] !== "application/json"
       )
         return reject(403, "Invalid request origin or format.");
+      if (url === "/api/public") {
+        return await publicStoreApi(req, res, db.db);
+      }
       if (url === "/api/ledger") {
         const {user}=await session(req);
         if(user?.role!=="merchant")return reject(403,"Sign in as the store owner.");
@@ -80,8 +84,13 @@ const server = createServer(async (req, res) => {
       }
       if (url === "/api/voice") {
         const {user} = await session(req);
-        if (user?.role !== "merchant") return reject(403, "Sign in as the store owner.");
-        return await voiceRequest(req,res);
+        return await voiceRequest(
+          req,
+          res,
+          user?.role === "merchant"
+            ? undefined
+            : async (slug) => Boolean(await findStoreBySlug(db.db, slug)),
+        );
       }
       if (url === "/api/room") {
         const { user } = await session(req);
@@ -93,7 +102,7 @@ const server = createServer(async (req, res) => {
         return await auth(req, res, url.slice(10));
       return reject(404, "Unknown endpoint.");
     }
-    if (!apiOnly && (url === "/" || url === "/index.html")) {
+    if (!apiOnly && (url === "/" || url === "/index.html" || /^\/s\/[a-z0-9-]+$/i.test(url))) {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       return res.end(html);
     }

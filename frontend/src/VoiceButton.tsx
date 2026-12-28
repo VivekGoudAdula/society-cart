@@ -9,7 +9,15 @@ async function voice(body: object) {
   return data
 }
 
-export function VoiceButton({onTranscript,language='en'}: {onTranscript:(value:string)=>void;language?:MerchantLanguage}) {
+export function VoiceButton({
+  onTranscript,
+  language = 'en',
+  storeSlug,
+}: {
+  onTranscript: (value: string) => void
+  language?: MerchantLanguage
+  storeSlug?: string
+}) {
   const labels = voiceLabels[language]
   const [available,enable] = useState(false)
   const [state,setState] = useState('idle')
@@ -20,12 +28,12 @@ export function VoiceButton({onTranscript,language='en'}: {onTranscript:(value:s
   useEffect(()=>{
     live.current = true
     if (typeof MediaRecorder !== 'undefined' && navigator.mediaDevices)
-      voice({action:'available'}).then(data=>{if(live.current) enable(data.available)}).catch(()=>{})
+      voice({action:'available',...(storeSlug?{storeSlug}:{})}).then(data=>{if(live.current) enable(data.available)}).catch(()=>{})
     return ()=>{
       live.current = false
       if (recorder.current?.state === 'recording') recorder.current.stop()
     }
-  },[])
+  },[storeSlug])
   async function toggle() {
     if (recorder.current?.state === 'recording') {recorder.current.stop(); return}
     setState('starting')
@@ -58,7 +66,7 @@ export function VoiceButton({onTranscript,language='en'}: {onTranscript:(value:s
             reader.onerror=()=>reject(Error('Could not read recording.'))
             reader.readAsDataURL(blob)
           })
-          const data = await voice({audio,mime:mic.mimeType.split(';')[0]})
+          const data = await voice({audio,mime:mic.mimeType.split(';')[0],...(storeSlug?{storeSlug}:{})})
           if(live.current) onTranscript(data.transcript)
         } catch(error) {if(live.current) notify((error as Error).message)}
         finally {if(live.current) setState('idle')}

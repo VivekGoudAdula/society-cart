@@ -4,6 +4,12 @@
   "installCommand": "npm --prefix frontend ci --include=dev",
   "buildCommand": "npm --prefix frontend run build:web",
   "outputDirectory": "frontend/dist",
+  "rewrites": [
+    {
+      "source": "/s/:slug",
+      "destination": "/index.html"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",
