@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { Customer, Entry } from '../frontend/src/ledger'
 import type { Room } from './room-api'
 import {compile,extraBill} from '../frontend/src/buying'
+import {purchaseList} from './reorder'
 
 export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_id:string) {
   function reply(status:number,data:unknown){
@@ -16,6 +17,20 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
   try{body=JSON.parse(raw)}catch{return reply(400,{error:'Invalid entry.'})}
   const customers=db.collection<Customer & {store_id:string;created_at:number}>('khataCustomers')
   const clean=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):''
+  if(body?.action==='reorder'||body?.action==='orderSupplies'){
+    const spaces=await db.collection<{room:Room}>('societies').find({'room.storeOwner':store_id}).toArray()
+    const master=spaces.find(s=>!s.room.storeCode)
+    if(!master)return reply(404,{error:'Store unavailable.'})
+    const rows=purchaseList(master.room.shop.products,spaces.filter(s=>s.room.storeCode).map(s=>s.room))
+    const orders=db.collection('supplierOrders')
+    if(body.action==='orderSupplies'){
+      const list=rows.filter(r=>r.suggested>0)
+      if(!list.length || JSON.stringify(list)!==body.snapshot)return reply(409,{error:'Demand changed. Refresh the purchase list.'})
+      await orders.insertOne({store_id,at:Date.now(),list})
+    }
+    const last=await orders.findOne({store_id},{sort:{at:-1},projection:{at:1}})
+    return reply(200,{rows,last:last?.at||null})
+  }
   const settings=db.collection<{_id:string;upi:string}>('merchantSettings')
   if(body?.action==='settings')return reply(200,{upi:(await settings.findOne({_id:store_id}))?.upi||''})
   if(body?.action==='setUpi'){

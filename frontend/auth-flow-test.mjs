@@ -48,6 +48,8 @@ try {
   await page.getByText('Reminders due (1)',{exact:true}).click()
   await page.getByText('Ramesh owes ₹500 for 0 days').waitFor()
   await page.getByRole('button',{name:'Copy reminder'}).waitFor()
+  await page.getByRole('button',{name:'Reorder',exact:true}).click()
+  await page.getByText('Current stock covers demand.').waitFor()
   if(process.env.SC_TEST_GROQ){
     for(const [text,type,amount] of [['Ramesh ke naam paanch sau udhaar likho','credit',500],['Ramesh ne 300 diye','payment',300],['Lakshmi garu 200 baaki','credit',200],['add 200 credit for Lakshmi','credit',200]]){
       const response=await context.request.post(origin+'/api/ledger',{headers:{Origin:origin},data:{action:'extract',text}})
