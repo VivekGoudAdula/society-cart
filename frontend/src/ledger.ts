@@ -25,3 +25,11 @@ export function outstanding(entries:Entry[], now=Date.now()) {
   }
   return {balance,days:0}
 }
+import {reminders,type MerchantLanguage} from './merchantLanguage'
+export function reminder(c:Customer,shop:string,upi:string){
+  const balance=outstanding(c.entries).balance
+  const language:MerchantLanguage=c.preferred_language==='hi'||c.preferred_language==='te'?c.preferred_language:'en'
+  const text=reminders[language](c.name,balance,shop)+(upi?'\nupi://pay?'+new URLSearchParams({pa:upi,pn:shop,am:String(balance),cu:'INR'}):'')
+  const digits=c.phone.replace(/\D/g,'')
+  return {text,url:digits?'https://wa.me/'+(digits.length===10?'91':'')+digits+'?text='+encodeURIComponent(text):''}
+}

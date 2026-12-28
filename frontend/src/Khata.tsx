@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react'
 import {VoiceButton} from './VoiceButton'
-import {customerMatch,outstanding,type Customer} from './ledger'
+import {customerMatch,outstanding,reminder,type Customer} from './ledger'
 import type {MerchantLanguage} from './merchantLanguage'
 
 async function api(action:string,fields:Record<string,unknown>={}){
@@ -15,6 +15,9 @@ export default function Khata({language,shop,bill}:{language:MerchantLanguage;sh
   const [text,typeText]=useState(''),[amount,setAmount]=useState(bill?String(bill.amount):''),[note,setNote]=useState(bill?'Round '+bill.round+' · Flat '+bill.flat:''),[kind,setKind]=useState('credit'),[source,setSource]=useState(bill?'round':'manual')
   const [review,preview]=useState(''),[corrects,correct]=useState(''),[error,fail]=useState(''),[busy,lock]=useState(false)
   const customer=customers.find(c=>c._id===selected)
+  const [upi,setUpi]=useState(''),[upiDraft,editUpi]=useState(''),[copied,copyStatus]=useState('')
+  useEffect(()=>{api('settings').then(d=>{setUpi(d.upi);editUpi(d.upi)}).catch(e=>fail(e.message))},[])
+  const due=customers.filter(c=>outstanding(c.entries).balance>0).sort((a,b)=>outstanding(b.entries).days-outstanding(a.entries).days)
   async function load(){list(await api('list'))}
   useEffect(()=>{load().catch(e=>fail(e.message))},[])
   async function act(fn:()=>Promise<void>){if(busy)return;lock(true);fail('');try{await fn()}catch(e){fail((e as Error).message)}finally{lock(false)}}
@@ -32,6 +35,11 @@ export default function Khata({language,shop,bill}:{language:MerchantLanguage;sh
   return <section className="panel simple-list"><small>Used only by your store for its own records</small><h2>Khata</h2>
     <strong>Total outstanding ₹{customers.reduce((n,c)=>n+Math.max(0,outstanding(c.entries).balance),0)}</strong>
     {error && <p role="alert">{error}</p>}
+    <details><summary>Store payment settings</summary><div className="simple-form"><label>Store UPI ID<input value={upiDraft} onChange={e=>editUpi(e.target.value)}/></label><button disabled={busy} onClick={()=>act(async()=>setUpi((await api('setUpi',{upi:upiDraft})).upi))}>Save UPI ID</button></div></details>
+    <details><summary>Reminders due ({due.length})</summary>{due.map(c=>{
+      const {balance,days}=outstanding(c.entries),message=reminder(c,shop,upi)
+      return <div className="line" key={c._id}><span>{c.name} owes ₹{balance} for {days} days</span>{message.url?<a target="_blank" rel="noopener noreferrer" href={message.url}>Remind on WhatsApp</a>:<button onClick={()=>act(async()=>{await navigator.clipboard.writeText(message.text);copyStatus('Copied reminder for '+c.name)})}>Copy reminder</button>}</div>
+    })}<small role="status">{copied}</small></details>
     <fieldset disabled={busy||!!review}><div className="simple-form">
       <label>Describe entry<input value={text} onChange={e=>typeText(e.target.value)} placeholder="Ramesh ne 300 diye"/></label>
       <VoiceButton language={language} onTranscript={v=>parse(v,'voice')}/><button onClick={()=>parse(text,'manual')}>Understand entry</button>

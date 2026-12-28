@@ -1,6 +1,18 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {outstanding,type Entry} from '../frontend/src/ledger'
+import {outstanding,reminder,type Entry} from '../frontend/src/ledger'
+test('reminders preserve Unicode names, recipient, language and payment details',()=>{
+  for(const [lang,word] of [['en','Hello'],['hi','नमस्ते'],['te','నమస్కారం']]){
+    const customer={_id:'a',flat:'101',name:'Rani 🌻',phone:'9000000001',preferred_language:lang,entries:[{id:'test',source:'manual',type:'credit',amount:500,created_at:1,note:''} as Entry]}
+    const result=reminder(customer,'A & B','market@bank')
+    assert.ok(result.text.startsWith(word))
+    const url=new URL(result.url)
+    assert.equal(url.pathname,'/919000000001')
+    assert.equal(url.searchParams.get('text'),result.text)
+    assert.equal(new URL(result.text.split('\n')[1]).searchParams.get('pn'),'A & B')
+    assert.equal(reminder({...customer,phone:''},'Shop','').url,'')
+  }
+})
 test('partial payments retire the oldest credit first and reversals count once',()=>{
   const day=86400000
   const row=(type:Entry['type'],amount:number,date:number):Entry=>({id:String(date),type,amount,source:'manual',note:'',created_at:date*day})

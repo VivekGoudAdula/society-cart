@@ -16,6 +16,14 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
   try{body=JSON.parse(raw)}catch{return reply(400,{error:'Invalid entry.'})}
   const customers=db.collection<Customer & {store_id:string;created_at:number}>('khataCustomers')
   const clean=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):''
+  const settings=db.collection<{_id:string;upi:string}>('merchantSettings')
+  if(body?.action==='settings')return reply(200,{upi:(await settings.findOne({_id:store_id}))?.upi||''})
+  if(body?.action==='setUpi'){
+    const upi=clean(body.upi,100)
+    if(upi&&!/^[\w.\-]{2,}@[a-z\d]{2,}$/i.test(upi))return reply(400,{error:'Enter a UPI ID such as shop@bank.'})
+    await settings.updateOne({_id:store_id},{$set:{upi}},{upsert:true})
+    return reply(200,{upi})
+  }
   if(body?.action==='list') return reply(200,await customers.find({store_id},{projection:{store_id:0}}).toArray())
   if(body?.action==='customer'){
     const name=clean(body.name,80),phone=clean(body.phone,18)

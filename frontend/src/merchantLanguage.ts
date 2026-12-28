@@ -5,6 +5,11 @@ export const merchantLabels = {
 }
 export type MerchantPage = keyof typeof merchantLabels.en
 export type MerchantLanguage = keyof typeof merchantLabels
+export const reminders={
+  en:(name:string,sum:number,shop:string)=>`Hello ${name}, your balance at ${shop} is ₹${sum}. Please pay when convenient. Thank you!`,
+  hi:(name:string,sum:number,shop:string)=>`नमस्ते ${name}, ${shop} पर आपका ₹${sum} बकाया है। कृपया सुविधानुसार भुगतान करें। धन्यवाद!`,
+  te:(name:string,sum:number,shop:string)=>`నమస్కారం ${name}, ${shop} వద్ద మీ బాకీ ₹${sum}. వీలైనప్పుడు చెల్లించండి. ధన్యవాదాలు!`,
+}
 export const voiceLabels = {
   en:{record:'Dictate',stop:'Stop',opening:'Opening microphone…',processing:'Transcribing…',fallback:'Voice unavailable. Type your entry.'},
   hi:{record:'बोलें',stop:'रोकें',opening:'माइक खुल रहा है…',processing:'आवाज़ लिख रहे हैं…',fallback:'माइक उपलब्ध नहीं है। टाइप करें।'},
