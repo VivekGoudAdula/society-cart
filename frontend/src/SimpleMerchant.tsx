@@ -208,7 +208,7 @@ export default function SimpleMerchant({ room, send, memberships, switchMembersh
       <button className="role-row" onClick={()=>setPage('stock')}>{labels.stock} · {shop.products.filter(p=>p.stock<=p.threshold).length} items low on stock</button>
     </section>}
     {page==='khata' && <Khata language={language} shop={room.store} bill={roundBill}/>}
-    {page==='reorder' && <Reorder/>}
+    {page==='reorder' && <Reorder shop={room.store} language={language}/>}
     {page==='insights' && <Insights add={name=>{setPage('catalogue');openProductForm(shop.products.length);setDraftName(name)}}/>}
     {page==='daybook' && <section className="panel simple-list"><h2>{labels[page]}</h2><p>This page is in development.</p></section>}
     {page === 'catalogue' && <section className="panel simple-list"><div className="section-head"><div><small>Catalogue ({shop.products.length} items)</small><h2>Products and bulk prices</h2></div><div className="inline-actions">{missingStarterCount > 0 && <button className="btn secondary" disabled={busy} onClick={() => run({ action: 'seedCatalogue', revision: shop.revision })}>Load {missingStarterCount} kirana groceries</button>}<button className="btn" onClick={() => openProductForm(shop.products.length)}><PackagePlus size={17} /> Add item</button></div></div>

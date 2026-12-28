@@ -5,6 +5,7 @@ export function purchaseList(products:Product[],rooms:Room[]){
   for(const {round,members} of rooms){
     if(!['Open','Packed','Closed'].includes(round.status))continue
     for(const order of round.orders||members){
+      if(round.status==='Packed' && round.collected?.includes(order.flat))continue
       order.packs.forEach((packs,i)=>{
         const item=round.catalog?.[i]||products[i]
         if(item && i<demand.length)demand[i]+=packs*productBase(item).packSize
