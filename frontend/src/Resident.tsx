@@ -9,7 +9,7 @@ import { Chat, Receipt } from './Neighbourhood'
 
 type Props = { room: Room; cart: number[]; send: (body: RequestData) => Promise<boolean> }
 export default function Resident({ room, send }: Props) {
-  const [page, setPage] = useState<'home' | 'chat' | 'orders' | 'bills' | 'history'>('home')
+  const [page, setPage] = useRolePage('resident',['home','chat','orders','bills','history'] as const,'home')
   const openPage = (next: 'home' | 'chat' | 'orders' | 'bills' | 'history') => {
     setPage(next)
     window.scrollTo({ top: 0, behavior: 'instant' })
@@ -270,3 +270,4 @@ export default function Resident({ room, send }: Props) {
     </section>
   )
 }
+import {useRolePage} from './useRolePage'

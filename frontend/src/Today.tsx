@@ -175,7 +175,7 @@ export default function Today({
 
   const data = summary ?? fallbackSummary(room, unlistedCount, now)
   const effectiveSlug = summary?.slug || storeSlug
-  const storeUrl = effectiveSlug ? `${location.origin}/#/s/${effectiveSlug}` : ''
+  const storeUrl = effectiveSlug ? publicStoreLink(effectiveSlug) : ''
   const deliveriesTargetCode = data.rounds.pendingDeliveries[0]?.code
   const deliveriesTargetPage: MerchantPage =
     data.rounds.pendingDeliveries.length === 0 &&
@@ -581,3 +581,4 @@ export default function Today({
     </section>
   )
 }
+import {publicStoreLink} from './storeLink'

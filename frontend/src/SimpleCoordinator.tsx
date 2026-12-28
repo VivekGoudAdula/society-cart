@@ -7,7 +7,7 @@ import { money, sum } from './round'
 
 type Props = { room: Room; send: (body: RequestData) => Promise<boolean> }
 export default function SimpleCoordinator({ room, send }: Props) {
-  const [page, setPage] = useState<'home' | 'round' | 'members' | 'delivery' | 'history'>('home')
+  const [page, setPage] = useRolePage('coordinator',['home','round','members','delivery','history'] as const,'home')
   const [busy, setBusy] = useState(false)
   const [savedNotice, setSavedNotice] = useState('')
   const round = room.round
@@ -182,3 +182,4 @@ export default function SimpleCoordinator({ room, send }: Props) {
     </section>}
   </section>
 }
+import {useRolePage} from './useRolePage'

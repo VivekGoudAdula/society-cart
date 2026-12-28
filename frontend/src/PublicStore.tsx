@@ -129,7 +129,7 @@ async function publicApi(body: Record<string, unknown>) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  const data = await res.json()
+  const data = await res.json().catch(()=>({error:'The store service is unavailable. Please try again shortly.'}))
   if (!res.ok) throw Error(data.error || 'Could not reach store.')
   return data
 }

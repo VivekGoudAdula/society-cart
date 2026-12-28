@@ -98,7 +98,7 @@ async function ledgerCall(body: Record<string, unknown>) {
   return data
 }
 export default function SimpleMerchant({ room, accountName, send, memberships, switchMembership }: Props) {
-  const [page, setPage] = useState<MerchantPage>(() => {
+  const [page, setPage] = useRolePage<MerchantPage>('merchant',Object.keys(merchantLabels.en) as MerchantPage[],() => {
     const next = sessionStorage.getItem('sc-merchant-next-page')
     if (next && next in merchantLabels.en) {
       sessionStorage.removeItem('sc-merchant-next-page')
@@ -270,7 +270,7 @@ export default function SimpleMerchant({ room, accountName, send, memberships, s
       setEditingIndex(null)
     }
   }
-  const storeUrl = `${location.origin}/#/s/${storeSlug}`
+  const storeUrl = publicStoreLink(storeSlug)
   const totalRoundBadges = unlistedGroups.length + newPublicCount
   return <section className="simple-workspace merchant-workspace">
     <nav className="simple-nav" aria-label="Store owner pages">
@@ -646,3 +646,5 @@ export default function SimpleMerchant({ room, accountName, send, memberships, s
     </section>}
   </section>
 }
+import {useRolePage} from './useRolePage'
+import {publicStoreLink} from './storeLink'

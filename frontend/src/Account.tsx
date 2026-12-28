@@ -40,7 +40,7 @@ export function SignOut() {
 }
 export function AccountGate({ children }: { children: (a: Account) => ReactNode }) {
   const [account, set] = useState<Account | null>()
-  const [register, choose] = useState(false)
+  const [register, choose] = useState(()=>/^#join\/.+/.test(location.hash))
   const [role,selectRole]=useState<'resident'|'coordinator'|'merchant'>('resident')
   const [busy, pending] = useState(false)
   const [error, fail] = useState('')
