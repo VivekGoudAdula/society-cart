@@ -620,3 +620,14 @@
   .demand-row small { grid-column: span 2; }
   .item-form { grid-template-columns: 1fr 1fr; }
 }
+.studio .head .workspace-menu { position:relative; margin-left:auto; color:var(--green); font-size:14px; }
+.workspace-menu summary { display:flex; align-items:center; min-height:40px; gap:4px; cursor:pointer; font-weight:650; list-style:none; }
+.workspace-menu summary::-webkit-details-marker { display:none; }
+.workspace-popover { position:absolute; right:0; top:100%; width:min(280px,88vw); padding:16px; background:white; display:grid; gap:8px; border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); overflow-wrap:anywhere; }
+.workspace-popover select { width:100%; min-height:40px; margin-top:4px; }
+.workspace-popover button { min-height:40px; text-align:left; }
+.studio .head:has(.workspace-menu) { gap:clamp(8px,2vw,24px); }
+@media(max-width:600px){
+  .studio .head .logo { font-size:clamp(18px,5vw,24px); }
+  .workspace-popover { position:fixed; inset:auto 4vw auto auto; }
+}

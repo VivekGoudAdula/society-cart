@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, MapPin, UserPlus } from 'lucide-react'
+import { ArrowLeft, ChevronDown, UserPlus } from 'lucide-react'
 import { SignOut } from './Account'
 import Resident from './Resident'
 import SimpleCoordinator from './SimpleCoordinator'
@@ -20,20 +20,23 @@ type Props = {
 }
 export default function Studio({ cart, role, room, send, accountName, memberships, switchMembership }: Props) {
   const [invite, setInvite] = useState(false)
-  const me = room.members.find((member) => member.flat === room.flat)!
-  const title =
-    role === 'coordinator'
-      ? 'Society coordinator'
-      : role === 'merchant'
-        ? 'Store owner'
-        : 'Hi, ' + me.name.split(' ')[0]
   const resident = role === 'resident'
   return (
     <div className="studio">
       <header>
         <div className="wrap head">
           <Logo href={room.access ? '#app/' + role : '#top'} />
-          {accountName && <span>{accountName} · {role === 'merchant'?'Kirana Merchant':role === 'coordinator'?'Society Coordinator':'Resident'}</span>}
+          <details className="workspace-menu">
+            <summary>Workspace{room.isDemo || room.rehearsal ? ' · Demo' : ''} <ChevronDown size={14}/></summary>
+            <div className="workspace-popover">
+              <strong>{accountName} · {role === 'merchant'?'Store owner':role === 'coordinator'?'Coordinator':'Resident'}</strong>
+              <small>{room.name} · {room.store}{resident ? ' · '+room.flat : ''}</small>
+              <small>Buying round · {room.round.status}</small>
+              {role==='merchant' && memberships && <label>Switch workspace<select aria-label="Store workspace" value={room.token} onChange={e=>switchMembership?.(e.target.value)}>{memberships.map(p=><option key={p.token} value={p.token}>{p.label}</option>)}</select></label>}
+              {!room.rehearsal && role==='coordinator' && <button onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');setInvite(true)}}><UserPlus size={16}/> Invite residents</button>}
+              {!room.access && <a href="#join/">Switch society</a>}
+            </div>
+          </details>
           {room.access ? (
             <SignOut />
           ) : (
@@ -44,27 +47,6 @@ export default function Studio({ cart, role, room, send, accountName, membership
         </div>
       </header>
       <main className="wrap">
-        <div className="studio-title">
-          <div>
-            <small className="kicker">
-              {room.rehearsal ? 'Private demo' : 'Buying round'} · {room.round.status}
-              {room.isDemo && ' · Demo'}
-            </small>
-            <h2>{title}</h2>
-            <p>
-              <MapPin size={16} /> {room.name} · {room.store}
-              {resident ? ' · ' + room.flat : ''}
-            </p>
-          </div>
-          <div className="identity">
-            {!room.rehearsal && role === 'coordinator' && (
-              <button className="btn secondary" onClick={() => setInvite(true)}>
-                <UserPlus /> Invite residents
-              </button>
-            )}
-            {role==='merchant' && memberships ? <label>Workspace <select aria-label="Store workspace" value={room.token} onChange={e=>switchMembership?.(e.target.value)}>{memberships.map(p=><option key={p.token} value={p.token}>{p.label}</option>)}</select></label> : !room.access && <a href="#join/">Switch society</a>}
-          </div>
-        </div>
         <div className="tabs">
           {roles
             .filter((item) => !room.access || room.access.includes(item.id))

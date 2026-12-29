@@ -34,7 +34,7 @@ try {
   await register('Ravi','merchant@example.test','Kirana Merchant',{store:'Market',address:'Green road'})
   await page.locator('.merchant-workspace').waitFor()
   assert.equal(new URL(page.url()).hash,'#app/merchant')
-  await page.getByRole('button',{name:'Khata',exact:true}).click()
+  await page.getByRole('navigation',{name:'Store owner pages'}).getByRole('button',{name:'Khata',exact:true}).click()
   await page.locator('summary').filter({hasText:'Add customer'}).click()
   await page.getByLabel('Customer name').fill('Ramesh')
   await page.getByRole('button',{name:'Add customer',exact:true}).click()
@@ -115,10 +115,15 @@ try {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
       const bounds = await page.evaluate(() => ({
         header: document.querySelector('.studio header').getBoundingClientRect().bottom,
-        greeting: document.querySelector('.studio-title h2').getBoundingClientRect().top,
+        workspace: document.querySelector('.simple-workspace').getBoundingClientRect().top,
         overflow: document.documentElement.scrollWidth - innerWidth,
+        banner: document.querySelectorAll('.studio-title').length,
       }))
-      assert.ok(bounds.greeting >= bounds.header && bounds.overflow <= 1, JSON.stringify({role,width,bounds}))
+      assert.ok(bounds.workspace >= bounds.header && bounds.overflow <= 1, JSON.stringify({role,width,bounds}))
+      assert.equal(bounds.banner,0)
+      assert.ok(bounds.workspace-bounds.header<40,JSON.stringify({role,width,bounds}))
+      await page.screenshot({path:'../pilot-output/'+role+'-compact-'+width+'.png'})
+      console.log('PASS compact navbar layout',role,width)
     }
     await page.getByRole('button',{name:'Sign out'}).click()
   }
