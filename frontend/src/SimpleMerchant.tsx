@@ -15,6 +15,7 @@ import Reorder from './Reorder'
 import Insights from './Insights'
 import Daybook from './Daybook'
 import Today from './Today'
+import { BillProvider, SendBill, useBills } from './Bills'
 import { Dialog } from './Shared'
 import { buildPosterPng, QrCode } from './qr'
 import type { Room, RequestData } from './community'
@@ -97,7 +98,15 @@ async function ledgerCall(body: Record<string, unknown>) {
   if (!res.ok) throw Error(data.error || 'Request failed.')
   return data
 }
-export default function SimpleMerchant({ room, accountName, send, memberships, switchMembership }: Props) {
+export default function SimpleMerchant(props: Props) {
+  const [language,setLanguage] = useState<MerchantLanguage>(() => {
+    const saved = localStorage.getItem('sc-merchant-language')
+    return saved === 'hi' || saved === 'te' ? saved : 'en'
+  })
+  return <BillProvider language={language}><MerchantTabs {...props} setLanguage={setLanguage}/></BillProvider>
+}
+function MerchantTabs({ room, accountName, send, memberships, switchMembership, setLanguage }: Props & {setLanguage:(lang:MerchantLanguage)=>void}) {
+  const {language,ready}=useBills()
   const [page, setPage] = useRolePage<MerchantPage>('merchant',Object.keys(merchantLabels.en) as MerchantPage[],() => {
     const next = sessionStorage.getItem('sc-merchant-next-page')
     if (next && next in merchantLabels.en) {
@@ -105,10 +114,6 @@ export default function SimpleMerchant({ room, accountName, send, memberships, s
       return next as MerchantPage
     }
     return 'today'
-  })
-  const [language,setLanguage] = useState<MerchantLanguage>(() => {
-    const saved = localStorage.getItem('sc-merchant-language')
-    return saved === 'hi' || saved === 'te' ? saved : 'en'
   })
   const labels = merchantLabels[language]
   const tPub = publicStoreLabels[language]
@@ -438,7 +443,7 @@ export default function SimpleMerchant({ room, accountName, send, memberships, s
       <div className="simple-form"><label>Stock received<input value={delivery} placeholder="sugar 25 kg aaya" onChange={e=>setDelivery(e.target.value)}/></label><VoiceButton language={language} onTranscript={setDelivery}/>
       {Number.isSafeInteger(packs) && packs>0 ? <button className="btn" disabled={busy} onClick={async()=>{if(await run({action:'stock',index:stockIndex,change:packs,revision:shop.revision,reason:'Delivery'}))setDelivery('')}}>Confirm {packs} packs of {stockProduct.name}</button> : delivery && <small>Enter a catalogue name and a whole-pack quantity.</small>}</div>
       {shop.products.map((item, index) => { const remaining = item.stock - (room.otherReserved?.[index] || 0) - (room.packed ? 0 : counts[index] || 0); return <div className="stock-simple" key={item.name}><span>{item.name}</span><b>{remaining} packs</b><small className={remaining <= item.threshold ? 'warning' : ''}>{remaining <= 0 ? 'Out of stock' : remaining <= item.threshold ? 'Low stock' : 'Available'}</small></div> })}</section>}
-    {page === 'rounds' && <section className="panel simple-list"><small>Incoming round</small>
+    {page === 'rounds' && <section className="panel simple-list"><div className="section-head"><small>Incoming round</small><SendBill target={{kind:'incoming'}}/></div>
       {!room.storeCode && !products.length && !room.round.requests?.length ? <><h2>Connected societies</h2>{memberships?.filter(p=>p.token!==room.token).map(p=><button className="role-row" key={p.token} onClick={()=>switchMembership?.(p.token)}>{p.label} · View round</button>)}<p>Share store code <strong>{room.code}</strong> with the society coordinator. Linked societies appear here.</p></> : <><h2>{room.name} {room.isDemo && <span className="demo-tag">Demo</span>} · {round.title}</h2>
       <div className="merchant-metrics">
         <div><small>Round revenue</small><b>{money(roundRevenue)}</b></div>
@@ -565,6 +570,7 @@ export default function SimpleMerchant({ room, accountName, send, memberships, s
                 </small>
               </div>
               <div className="inline-actions" style={{ marginTop: 0 }}>
+                <SendBill target={{kind:'order',id:ord._id}}/>
                 <select
                   aria-label={'Order status for ' + ord.name}
                   value={ord.status}
@@ -572,6 +578,7 @@ export default function SimpleMerchant({ room, accountName, send, memberships, s
                     const status = e.target.value as PublicOrderStatus
                     try {
                       await ledgerCall({ action: 'publicOrderStatus', orderId: ord._id, status })
+                      if(status==='Delivered')ready({kind:'order',id:ord._id})
                       await loadPublicOrders()
                     } catch {}
                   }}
@@ -582,6 +589,7 @@ export default function SimpleMerchant({ room, accountName, send, memberships, s
                   <>
                     <button type="button" onClick={async () => {
                       await ledgerCall({ action: 'publicOrderStatus', orderId: ord._id, paid: true })
+                      ready({kind:'order',id:ord._id})
                       await loadPublicOrders()
                     }}>{tPub.markPaid}</button>
                     {!ord.khataAdded && ord.estimatedTotal>0 ? (
@@ -608,7 +616,11 @@ export default function SimpleMerchant({ room, accountName, send, memberships, s
     </section>}
     {page === 'fulfilment' && <section className="panel simple-list"><small>Fulfilment</small><h2>{round.status === 'Open' ? 'Waiting for coordinator to compile' : 'Confirm bags and delivery'}</h2>
       {flats.map((flat) => <div className="delivery-row" key={flat.flat}><strong>{flat.flat}</strong><span>{flat.packs.map((count,index) => count ? count + ' × ' + goods[index].name : '').filter(Boolean).join(', ')}</span><button disabled={busy || round.status === 'Open'} onClick={() => run({ action: 'checkBag', flat: flat.flat, ready: !round.prepared?.includes(flat.flat) })}>{round.prepared?.includes(flat.flat) ? 'Prepared' : 'Mark prepared'}</button></div>)}
-      {round.status === 'Closed' && <button className="btn" disabled={busy} onClick={() => run({ action: 'pack', packed: true })}>Mark round delivered</button>}
+      {round.status === 'Closed' && <button className="btn" disabled={busy} onClick={async () => {
+        if(await run({action:'pack',packed:true}))ready({kind:'round',id:room.code,round:round.id})
+      }}>Mark round delivered</button>}
+      {(round.status==='Packed'||round.status==='Completed'||Object.values(round.payments||{}).includes('Paid'))&&
+        <SendBill target={{kind:'round',id:room.code,round:round.id}}/>}
       {round.status === 'Packed' && <p><Check size={17} /> Delivered to coordinator. Revenue {money(bill(counts) + extraBill(round.requests))}</p>}
       {round.status==='Packed' && flats.filter(f=>round.payments?.[f.flat]!=='Paid').map(f=><button className="role-row" key={f.flat} onClick={()=>{setRoundBill({society:room.code,round:round.id,flat:f.flat,amount:bill(f.packs)+extraBill(round.requests,f.flat)});setPage('khata')}}>Add flat {f.flat} to Khata</button>)}
     </section>}
@@ -627,6 +639,7 @@ export default function SimpleMerchant({ room, accountName, send, memberships, s
                 <small>{pCompiled.flats.length} flats · {sum(pCompiled.counts)} packs · {past.closedAt ? when(past.closedAt) : past.status}</small>
               </div>
               <b>{money(pRevenue)}</b>
+              <SendBill target={{kind:'round',id:room.code,round:past.id}}/>
             </div>
             {pCompiled.products.map((idx) => (
               <div className="line" key={idx}>

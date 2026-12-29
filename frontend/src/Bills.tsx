@@ -1,0 +1,358 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { Check, Copy, Download, Link2Off, Mail, MessageCircle, Send, X } from 'lucide-react'
+import { Dialog } from './Shared'
+import { money } from './round'
+import type { MerchantLanguage } from './merchantLanguage'
+import type { Bill, BillRef, BillChoice, IssuedBill } from './billModel'
+import { billDate, delivery, printable, words } from './billLanguage'
+import { billFile } from './billPdf'
+import './bills.css'
+
+async function request<T>(action: string, params: object = {}): Promise<T> {
+  const publicRead = action === 'bill'
+  const response = await fetch(publicRead ? '/api/public' : '/api/ledger', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, ...params }),
+    credentials: publicRead ? 'omit' : 'same-origin',
+    referrerPolicy: 'no-referrer',
+    cache: 'no-store',
+  })
+  if (!response.ok) throw Error(String(response.status))
+  return response.json()
+}
+
+function Receipt({ bill: b, language }: { bill: Bill; language: MerchantLanguage }) {
+  const [error, setError] = useState(false)
+  const t = words[b.language]
+  const { customer, headers, lines, totals, pay } = printable(b)
+  function download() {
+    try {
+      const pdf = billFile(b)
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(pdf)
+      a.download = pdf.name
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+    } catch {
+      setError(true)
+    }
+  }
+  return (
+    <>
+      <article className="sc-receipt" lang={b.language}>
+        <h3>{b.shop}</h3>
+        <div className="sc-bill-meta">
+          <span>
+            {t.bill} {b.number}
+          </span>
+          <span>{billDate(b.date)}</span>
+        </div>
+        <strong>{customer}</strong>
+        <table>
+          <thead>
+            <tr>
+              {headers.map((v, i) => (
+                <th key={i}>{v}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((line, i) => (
+              <tr key={i}>
+                {line.map((v, j) => (
+                  <td key={j}>{v}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {totals.map(([label, value]) => (
+          <div className="sc-total" key={label}>
+            <span>{label}</span>
+            <strong>{value}</strong>
+          </div>
+        ))}
+        {b.upi && (
+          <div className="sc-bill-meta">
+            <span>UPI · {b.upi}</span>
+            {pay && <a href={pay}>{t.upi}</a>}
+          </div>
+        )}
+      </article>
+      <button className="sc-send" onClick={download}>
+        <Download size={17} />
+        {words[language].download}
+      </button>
+      {error && <p role="alert">{words[language].error}</p>}
+    </>
+  )
+}
+
+export function PublicBill({ token }: { token: string }) {
+  const [bill, setBill] = useState<Bill>()
+  const [error, setError] = useState('')
+  const lang = navigator.language.split('-')[0]
+  const t = words[lang === 'hi' || lang === 'te' ? lang : 'en']
+  useEffect(() => {
+    let live = true
+    request<Bill>('bill', { token })
+      .then((b) => {
+        if (live) setBill(b)
+      })
+      .catch((e) => {
+        if (live)
+          setError(e.message === '429' ? t.limit : e.message === '404' ? t.missing : t.error)
+      })
+    return () => {
+      live = false
+    }
+  }, [token, t])
+  return (
+    <main className="sc-public">
+      <a href="/" className="sc-brand" referrerPolicy="no-referrer">
+        societycart<span>.</span>
+      </a>
+      {bill ? (
+        <Receipt bill={bill} language={bill.language} />
+      ) : (
+        <p role="status">{error || t.loading}</p>
+      )}
+    </main>
+  )
+}
+
+type Target =
+  BillRef | { kind: 'all' | 'entries' | 'incoming' } | { kind: 'round'; id: string; round: number }
+type Controls = {
+  language: MerchantLanguage
+  open: (target: Target) => void
+  ready: (target: Target) => void
+}
+const BillContext = createContext<Controls | null>(null)
+export const useBills = () => useContext(BillContext)!
+
+export function SendBill({ target = { kind: 'all' } }: { target?: Target }) {
+  const { language, open } = useBills()
+  return (
+    <button type="button" className="sc-send" onClick={() => open(target)}>
+      <Send size={16} />
+      {words[language].send}
+    </button>
+  )
+}
+
+export function BillProvider({
+  language,
+  children,
+}: {
+  language: MerchantLanguage
+  children: ReactNode
+}) {
+  const [target, open] = useState<Target>()
+  const [toast, ready] = useState<Target>()
+  useEffect(() => {
+    if (!toast) return
+    const id = setTimeout(() => ready(undefined), 12000)
+    return () => clearTimeout(id)
+  }, [toast])
+  return (
+    <BillContext.Provider value={{ language, open, ready }}>
+      {children}
+      {toast && (
+        <div className="sc-bill-toast" role="status">
+          <Check size={18} />
+          {words[language].ready}
+          <button
+            onClick={() => {
+              open(toast)
+              ready(undefined)
+            }}
+          >
+            {words[language].send}
+          </button>
+          <button aria-label={words[language].back} onClick={() => ready(undefined)}>
+            <X size={18} />
+          </button>
+        </div>
+      )}
+      {target && <BillDialog target={target} close={() => open(undefined)} />}
+    </BillContext.Provider>
+  )
+}
+
+function BillDialog({ target, close }: { target: Target; close: () => void }) {
+  const { language } = useBills()
+  const t = words[language]
+  const [choices, setChoices] = useState<BillChoice[]>()
+  const [selection, select] = useState<BillRef | undefined>(
+    target.kind === 'entry' || target.kind === 'flat' || target.kind === 'order'
+      ? target
+      : undefined,
+  )
+  const [issued, setIssued] = useState<IssuedBill>()
+  const [notice, setNotice] = useState('')
+  const [revoked, revoke] = useState(false)
+  useEffect(() => {
+    let live = true
+    setNotice('')
+    revoke(false)
+    setIssued(undefined)
+    if (selection) {
+      request<IssuedBill>('issueBill', { ref: selection })
+        .then((data) => {
+          if (live) setIssued(data)
+        })
+        .catch(() => {
+          if (live) setNotice(t.error)
+        })
+    } else {
+      request<BillChoice[]>('billChoices')
+        .then((all) => {
+          if (!live) return
+          const filtered = all.filter(({ ref }) => {
+            if (target.kind === 'entries') return ref.kind === 'entry'
+            if (target.kind === 'incoming') return ref.kind !== 'entry'
+            if (target.kind === 'round')
+              return ref.kind === 'flat' && ref.id === target.id && ref.round === target.round
+            return true
+          })
+          setChoices(filtered)
+        })
+        .catch(() => {
+          if (live) setNotice(t.error)
+        })
+    }
+    return () => {
+      live = false
+    }
+  }, [selection, target, t])
+  return (
+    <Dialog title={selection ? t.send : t.choose} close={close}>
+      <div className="sc-bill-dialog">
+        {selection && choices && (
+          <button className="sc-send" onClick={() => select(undefined)}>
+            ← {t.back}
+          </button>
+        )}
+        {!selection &&
+          choices?.map(({ ref, label, date, total, entry }) => (
+            <button className="sc-bill-row" key={JSON.stringify(ref)} onClick={() => select(ref)}>
+              <span>
+                {label}
+                <small>
+                  {entry ? t[entry] : ref.kind === 'flat' ? t.flat : t.order} · {billDate(date)}
+                </small>
+              </span>
+              <strong>{money(total)}</strong>
+            </button>
+          ))}
+        {!selection && choices?.length === 0 && <p>{t.empty}</p>}
+        {!notice && !issued && (selection || !choices) && <p role="status">{t.loading}</p>}
+        {issued && (
+          <>
+            <Receipt bill={issued.bill} language={language} />
+            {!revoked && (
+              <Share
+                issued={issued}
+                notify={setNotice}
+                revoked={() => {
+                  revoke(true)
+                  setNotice(t.revoked)
+                }}
+              />
+            )}
+          </>
+        )}
+        {notice && <div role="status">{notice}</div>}
+      </div>
+    </Dialog>
+  )
+}
+
+function Share({
+  issued,
+  notify,
+  revoked,
+}: {
+  issued: IssuedBill
+  notify: (s: string) => void
+  revoked: () => void
+}) {
+  const { language } = useBills()
+  const t = words[language]
+  const { url, subject, message, whatsapp, mail } = delivery(issued, location.origin)
+  async function copy(value: string) {
+    try {
+      await navigator.clipboard.writeText(value)
+      notify(t.copied)
+    } catch {
+      notify(value)
+    }
+  }
+  function send(e: React.MouseEvent<HTMLAnchorElement>) {
+    if (
+      !navigator.canShare ||
+      !navigator.share ||
+      !(matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent))
+    )
+      return
+    try {
+      const files = [billFile(issued.bill)]
+      if (!navigator.canShare({ files })) return
+      const share = navigator.share({ files, title: subject, text: message })
+      e.preventDefault()
+      share.catch((err) => {
+        if (err.name !== 'AbortError') location.assign(whatsapp)
+      })
+    } catch {
+      /* The ordinary link is the fallback for unsupported files. */
+    }
+  }
+  async function revoke() {
+    try {
+      await request('revokeBill', { token: issued.token })
+      revoked()
+    } catch {
+      notify(t.error)
+    }
+  }
+  return (
+    <>
+      <div className="sc-bill-actions">
+        {whatsapp ? (
+          <a
+            className="sc-send primary"
+            href={whatsapp}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={send}
+          >
+            <MessageCircle size={17} />
+            {t.whatsapp}
+          </a>
+        ) : (
+          <button className="sc-send primary" onClick={() => copy(message)}>
+            <Copy size={17} />
+            {t.copyMessage}
+          </button>
+        )}
+        {mail && (
+          <a className="sc-send" href={mail}>
+            <Mail size={17} />
+            {t.email}
+          </a>
+        )}
+        <button className="sc-send" onClick={() => copy(url)}>
+          <Copy size={17} />
+          {t.copy}
+        </button>
+        <button className="sc-send revoke" onClick={revoke}>
+          <Link2Off size={17} />
+          {t.revoke}
+        </button>
+      </div>
+      <small>{t.private}</small>
+    </>
+  )
+}

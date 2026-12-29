@@ -28,6 +28,7 @@ type Member = {
   approved?: boolean;
 };
 export type Room = {
+  billRecipients?: Record<number, {flat:string;name:string;account?:string}[]>;
   isDemo?: boolean;
   storeOwner?: string;
   storeCode?: string;
@@ -740,7 +741,7 @@ export function roomApi(
           );
       }
     }
-    const { tickets: privateTickets, ...visible } = room;
+    const { tickets: privateTickets, billRecipients: privateRecipients, ...visible } = room;
     return {
       ...visible,
       otherReserved,

@@ -102,7 +102,7 @@ const server = createServer(async (req, res) => {
         return await auth(req, res, url.slice(10));
       return reject(404, "Unknown endpoint.");
     }
-    if (!apiOnly && (url === "/" || url === "/index.html" || /^\/s\/[a-z0-9-]+$/i.test(url))) {
+    if (!apiOnly && (url === "/" || url === "/index.html" || /^\/s\/[a-z0-9-]+$/i.test(url) || /^\/b\/[a-f0-9]+\/?$/i.test(url))) {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       return res.end(html);
     }

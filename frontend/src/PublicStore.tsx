@@ -436,6 +436,7 @@ export default function PublicStore({ slug }: { slug: string }) {
                         try {
                           const res = await publicApi({
                             action: 'submit',
+                            language: lang,
                             slug: store.slug,
                             name,
                             phone,

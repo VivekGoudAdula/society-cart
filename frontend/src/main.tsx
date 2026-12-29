@@ -6,6 +6,7 @@ import './studio.css'
 import Landing from './Landing'
 import Studio from './Studio'
 import PublicStore from './PublicStore'
+import { PublicBill } from './Bills'
 import { empty } from './round'
 import { roles } from './Shared'
 
@@ -196,13 +197,14 @@ function publicSlug(hashValue: string, pathname: string) {
 function Root() {
   const [hash, set] = useState(location.hash)
   const storeSlug = publicSlug(hash, location.pathname)
+  const billToken = /^\/b\/([^/]+)\/?$/.exec(location.pathname)?.[1]
   useEffect(() => {
     const sync = () => set(location.hash)
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
   useEffect(() => {
-    if (!secured || storeSlug || /^#(app|join)\//.test(hash) || hash === '#auth') return
+    if (!secured || storeSlug || billToken || /^#(app|join)\//.test(hash) || hash === '#auth') return
     let live = true
     fetch('/api/auth/session', {
       method: 'POST',
@@ -217,7 +219,8 @@ function Root() {
     return () => {
       live = false
     }
-  }, [hash, storeSlug])
+  }, [hash, storeSlug, billToken])
+  if (billToken) return <PublicBill token={billToken} />
   if (storeSlug) return <PublicStore slug={storeSlug} />
   if (secured && (/^#(app|join)\//.test(hash) || hash==='#auth'))
     return <AccountGate>{(a) => <App key={a.email} account={a} profiles={a.profiles} />}</AccountGate>

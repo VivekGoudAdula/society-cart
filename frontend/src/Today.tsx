@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { SendBill } from './Bills'
 import {
   AlertTriangle,
   ArrowRight,
@@ -190,6 +191,7 @@ export default function Today({
           <small>{room.store} {room.isDemo && <span className="demo-tag">{t.demoTag}</span>}</small>
           <h2>{t.greeting(merchantName)}</h2>
         </div>
+        <SendBill/>
         <span className="today-store-pill">
           {t.storeCodeLabel} <strong>{room.storeCode || room.code}</strong>
         </span>

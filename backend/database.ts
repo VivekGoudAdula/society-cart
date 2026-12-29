@@ -35,6 +35,7 @@ export async function connect(
       db.collection('daybookEntries').createIndex({store_id:1,date:-1,created_at:-1}),
       db.collection('merchantSettings').createIndex({slug:1},{unique:true,sparse:true}),
       db.collection('publicOrders').createIndex({store_id:1,created_at:-1}),
+      db.collection('billLinks').createIndex({token:1},{unique:true}),
       societies.createIndex({ "room.members.account": 1 }),
     ]);
     const store: RoomStore = {

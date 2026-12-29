@@ -8,7 +8,8 @@ type State = {
   store: string;
   round: BuyingRound;
   history: BuyingRound[];
-  members: Order[];
+  members: (Order & {name?:string;account?:string})[];
+  billRecipients?: Record<number, {flat:string;name:string;account?:string}[]>;
   messages?: { flat: string; name: string; text: string; time: number }[];
   packed: boolean;
   next?: { title: string; pickup: string; deadline: number };
@@ -34,6 +35,11 @@ function close(s: State) {
   r.store = s.store;
   const { flats, rates } = compile(s.members, undefined, r.catalog);
   r.orders = flats.map(({ flat, packs }) => ({ flat, packs: [...packs] }));
+  // Keep a former resident's receipt separate from the next occupant of a flat.
+  const ordered = new Set([...flats.map(f=>f.flat), ...(r.requests||[]).filter(q=>q.status==='confirmed').map(q=>q.flat)]);
+  s.billRecipients ??= {};
+  s.billRecipients[r.id] = s.members.filter(m=>ordered.has(m.flat))
+    .map(m=>({flat:m.flat,name:m.name||'',account:m.account}));
   r.rates = rates;
   if (r.requests?.length) {
     const now = Date.now();

@@ -10,6 +10,7 @@ import {ensureStoreSlug,isValidSlug,type PublicOrder} from './public-store'
 import {extractDaybookEntries,syncAutoDaybookEntries} from './daybook'
 import {istDateKey,type DaybookEntry,type DaybookType} from '../frontend/src/daybookModel'
 import {buildTodaySummary} from './today'
+import {billChoices,issueBill,revokeBill} from './bills'
 import {clearDemoDataForStore,loadDemoDataForStore} from './demo'
 
 export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_id:string) {
@@ -23,6 +24,15 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
   try{body=JSON.parse(raw)}catch{return reply(400,{error:'Invalid entry.'})}
   const customers=db.collection<Customer & {store_id:string;created_at:number}>('khataCustomers')
   const clean=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):''
+  if(body?.action==='billChoices')return reply(200,await billChoices(db,store_id))
+  if(body?.action==='issueBill'){
+    const issued=await issueBill(db,store_id,body.ref)
+    return issued?reply(200,issued):reply(404,{error:'Bill unavailable.'})
+  }
+  if(body?.action==='revokeBill'){
+    const ok=await revokeBill(db,store_id,body.token)
+    return ok?reply(200,{ok}):reply(404,{error:'Bill unavailable.'})
+  }
   if(body?.action==='today'){
     return reply(200,await buildTodaySummary(db,store_id))
   }
@@ -231,5 +241,5 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
   if(result.modifiedCount && body.type==='payment'){
     await syncAutoDaybookEntries(db,store_id)
   }
-  return reply(result.modifiedCount?201:409,result.modifiedCount?{ok:true}:{error:'Entry already recorded. Refresh the statement.'})
+  return reply(result.modifiedCount?201:409,result.modifiedCount?{ok:true,id:entry.id}:{error:'Entry already recorded. Refresh the statement.'})
 }

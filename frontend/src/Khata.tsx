@@ -3,6 +3,8 @@ import {VoiceButton} from './VoiceButton'
 import {customerMatch,outstanding,reminder,type Customer} from './ledger'
 import {khataLabels,type MerchantLanguage} from './merchantLanguage'
 import {money} from './round'
+import {SendBill,useBills} from './Bills'
+import {words} from './billLanguage'
 
 async function api(action:string,fields:Record<string,unknown>={}){
   const r=await fetch('/api/ledger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...fields})})
@@ -13,6 +15,7 @@ async function api(action:string,fields:Record<string,unknown>={}){
 export type RoundBill={society?:string;round?:number;flat?:string;amount:number;publicOrderId?:string;customerName?:string;customerPhone?:string}
 export default function Khata({language,shop,bill}:{language:MerchantLanguage;shop:string;bill?:RoundBill}){
   const t=khataLabels[language]
+  const {ready}=useBills()
   const [customers,list]=useState<Customer[]>([]),[selected,select]=useState(''),[search,filter]=useState(bill?.customerName||''),[sort,order]=useState<'balance'|'days'>('balance')
   const [text,typeText]=useState(''),[amount,setAmount]=useState(bill?String(bill.amount):''),[note,setNote]=useState(bill?.publicOrderId?`Store order · ${bill.customerName||''}`:bill?`Round ${bill.round} · Flat ${bill.flat}`:''),[kind,setKind]=useState('credit'),[source,setSource]=useState<'manual'|'voice'|'round'|'public'>(bill?.publicOrderId?'public':bill?'round':'manual')
   const [review,preview]=useState(''),[corrects,correct]=useState(''),[error,fail]=useState(''),[busy,lock]=useState(false)
@@ -57,7 +60,7 @@ export default function Khata({language,shop,bill}:{language:MerchantLanguage;sh
   const nameMatches=customers.filter(c=>c.name.trim().toLocaleLowerCase()===draftName.trim().toLocaleLowerCase())
   const ledgerRows=customers.flatMap(c=>c.entries.map(e=>({...e,customerName:c.name,flat:c.flat}))).sort((a,b)=>b.created_at-a.created_at)
   const selectedBalance=customer?outstanding(customer.entries).balance:0
-  return <section className="panel simple-list"><small>{t.privateNote}</small><h2>{t.title}</h2>
+  return <section className="panel simple-list"><small>{t.privateNote}</small><div className="section-head"><h2>{t.title}</h2><SendBill target={{kind:'entries'}}/></div>
     <strong>{t.totalOutstanding} {money(customers.reduce((n,c)=>n+Math.max(0,outstanding(c.entries).balance),0))}</strong>
     {error && <p role="alert">{error}</p>}
     <details><summary>{t.storeSettings}</summary><div className="simple-form"><label>{t.upiLabel}<input placeholder="shop@bank" value={upiDraft} onChange={e=>editUpi(e.target.value)}/></label><button type="button" disabled={busy} onClick={()=>act(async()=>{const res=await api('setUpi',{upi:upiDraft});setUpi(res.upi);copyStatus(t.upiSaved)})}>{t.saveUpi}</button></div></details>
@@ -85,13 +88,14 @@ export default function Khata({language,shop,bill}:{language:MerchantLanguage;sh
       <div className="inline-actions"><button disabled={busy} onClick={()=>act(async()=>{
         let customerId=selected
         if(!customerId){const created=await api('customer',{name:draftName.trim()});customerId=created.id;select(customerId)}
-        await api('entry',{...bill,id:review,customer:customerId,type:kind,amount:Number(amount),source,note,corrects,confirmed:true})
+        const saved=await api('entry',{...bill,id:review,customer:customerId,type:kind,amount:Number(amount),source,note,corrects,confirmed:true})
+        ready({kind:'entry',id:saved.id})
         preview('');setAmount('');setNote('');setDraftName('');select('');correct('');setSource('manual');await load();copyStatus('Entry saved.')
       })}>Confirm</button>
       <button disabled={busy} onClick={()=>preview('')}>Edit</button><button disabled={busy} onClick={()=>{preview('');setAmount('');setNote('');correct('')}}>Cancel</button></div></div>}
     {copied && <p role="status">{copied}</p>}
     <h3>Ledger</h3>
-    {!ledgerRows.length ? <p>No ledger entries yet.</p> : <div style={{overflowX:'auto'}}><table style={{width:'100%',textAlign:'left'}}><thead><tr><th>Date</th><th>Name</th><th>Udhaar · In</th><th>Paid · Out</th></tr></thead><tbody>{ledgerRows.map(e=><tr key={e.id}><td>{new Date(e.created_at).toLocaleDateString()}</td><td>{e.customerName}</td><td>{e.type==='credit'?money(e.amount):'—'}</td><td>{e.type==='payment'?money(e.amount):'—'}</td></tr>)}</tbody></table></div>}
+    {!ledgerRows.length ? <p>No ledger entries yet.</p> : <div style={{overflowX:'auto'}}><table style={{width:'100%',textAlign:'left'}}><thead><tr><th>Date</th><th>Name</th><th>Udhaar · In</th><th>Paid · Out</th><th>{words[language].bill}</th></tr></thead><tbody>{ledgerRows.map(e=><tr key={e.id}><td>{new Date(e.created_at).toLocaleDateString()}</td><td>{e.customerName}</td><td>{e.type==='credit'?money(e.amount):'—'}</td><td>{e.type==='payment'?money(e.amount):'—'}</td><td><SendBill target={{kind:'entry',id:e.id}}/></td></tr>)}</tbody></table></div>}
     <fieldset disabled={busy||!!review}>
     <div className="simple-form"><label>Search customers<input value={search} onChange={e=>filter(e.target.value)}/></label>
       <label>Sort by<select value={sort} onChange={e=>order(e.target.value as typeof sort)}><option value="balance">Amount owed</option><option value="days">Oldest unpaid credit</option></select></label></div>
@@ -115,6 +119,7 @@ export default function Khata({language,shop,bill}:{language:MerchantLanguage;sh
         </div>
       )}
       {customer.entries.map(e=><div className="line" key={e.id}><span>{new Date(e.created_at).toLocaleDateString()} · {e.type} {money(e.amount)} {e.note}{e.corrects_entry_id?' (correction)':''}</span>
+      <SendBill target={{kind:'entry',id:e.id}}/>
       <button onClick={()=>{setDraftName(customer.name);correct(e.id);setAmount(String(e.amount));setKind(e.type==='credit'?'payment':'credit');setNote('Correction');setSource('manual')}}>Correct</button></div>)}
       <button onClick={()=>{if(window.confirm('Permanently erase '+customer.name+' and their statement?'))act(async()=>{await api('erase',{customer:selected,confirmed:true});select('');await load()})}}>Delete customer data</button>
     </>}

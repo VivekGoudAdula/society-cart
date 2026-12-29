@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
 import type { Product } from "../frontend/src/catalog";
 import type { Room } from "./room-api";
+import { readBill } from "./bills";
 import {
   cleanProductPhrase,
   extract,
@@ -43,6 +44,7 @@ export type PublicOrderItem =
     };
 
 export type PublicOrder = {
+  preferred_language?: "hi" | "te" | "en";
   _id: string;
   store_id: string;
   slug: string;
@@ -174,6 +176,7 @@ export async function findStoreBySlug(
 }
 
 const allowRead = createRateLimiter(60);
+const allowBill = createRateLimiter(30);
 const allowExtract = createRateLimiter(20);
 const allowSubmit = createRateLimiter(10);
 
@@ -201,7 +204,13 @@ export async function publicStoreApi(
   const ip = clientIp(req);
   const clean = (v: unknown, max: number) =>
     typeof v === "string" ? v.trim().slice(0, max) : "";
-  const action = clean(body.action, 20);
+  const action = clean(body?.action, 20);
+  if (action === "bill") {
+    res.setHeader("Cache-Control", "private, no-store");
+    if (!allowBill(ip)) return reply(429, { error: "Wait a minute before trying again." });
+    const bill = await readBill(db, body.token);
+    return bill ? reply(200, bill) : reply(404, { error: "Bill unavailable." });
+  }
   const slug = clean(body.slug, 60).toLowerCase();
 
   if (action === "store") {
@@ -367,6 +376,7 @@ export async function publicStoreApi(
     const order: PublicOrder = {
       _id: randomUUID(),
       store_id: found.storeId,
+      preferred_language: body.language === "hi" || body.language === "te" ? body.language : "en",
       slug: found.slug,
       store: found.room.store,
       name,

@@ -6,11 +6,22 @@
   "outputDirectory": "frontend/dist",
   "rewrites": [
     {
+      "source": "/b/:token",
+      "destination": "/index.html"
+    },
+    {
       "source": "/s/:slug",
       "destination": "/index.html"
     }
   ],
   "headers": [
+    {
+      "source": "/b/:token",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Cache-Control", "value": "private, no-store" }
+      ]
+    },
     {
       "source": "/(.*)",
       "headers": [
