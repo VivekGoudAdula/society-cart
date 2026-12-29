@@ -426,6 +426,19 @@
 .simple-workspace > .simple-nav { display: flex; flex-direction: column; gap: 5px; border: 0; margin: 0; overflow: visible; }
 .simple-workspace > .simple-nav button { display: flex; align-items: center; gap: 9px; text-align: left; border: 0; border-radius: 12px; padding: 13px; }
 .simple-workspace > .simple-nav button[aria-pressed='true'] { background: #e4f3df; }
+.simple-workspace > .simple-nav .language-switcher {
+  width: auto;
+  min-width: 118px;
+  align-self: flex-start;
+  margin: 0 0 8px;
+  padding: 8px 28px 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 650;
+}
 .role-choice { display:flex; flex-wrap:wrap; gap:12px; border:1px solid var(--line); border-radius:15px; padding:14px; }
 .welcome .role-choice label { display:flex; align-items:center; gap:6px; }
 .welcome .role-choice input { width:auto; }
@@ -453,6 +466,12 @@
 .simple-form { display: flex; align-items: end; gap: 12px; padding: 17px; margin: 15px 0; border-radius: 16px; background: var(--sage); flex-wrap: wrap; }
 .simple-form label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; font-weight: 700; }
 .simple-form input, .simple-form select { padding: 10px 11px; border: 1px solid var(--line); border-radius: 10px; background: white; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.simple-form > div:has(> button:first-child) { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.simple-form > div:has(> button:first-child) button { min-height: 40px; padding: 0 12px; border-radius: 10px; background: white; color: var(--green); font-weight: 650; }
+.simple-form > div:has(> button:first-child) small { max-width: 170px; line-height: 1.25; }
+.simple-list > details { margin: 18px 0; border-top: 1px solid var(--line); padding-top: 14px; }
+.simple-list > details > summary { cursor: pointer; color: var(--green); font-weight: 700; }
 .payment-choice { display: grid; gap: 3px; padding: 15px; margin: 18px 0; background: #f5f9f1; border-radius: 14px; }
 .delivery-row, .member-row, .stock-simple, .demand-row { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .member-row { grid-template-columns: 1fr auto auto auto; }
@@ -609,6 +628,7 @@
   .simple-workspace { display: block; }
   .simple-workspace > .simple-nav { flex-direction: row; overflow-x: auto; margin-bottom: 16px; }
   .simple-workspace > .simple-nav button { flex: 0 0 auto; padding: 10px; }
+  .simple-workspace > .simple-nav .language-switcher { flex: 0 0 auto; margin: 0; min-width: 108px; }
   .simple-grid { grid-template-columns: 1fr; }
   .simple-nav { margin-inline: -2px; }
   .simple-list { padding: 20px; }

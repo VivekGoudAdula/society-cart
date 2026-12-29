@@ -274,7 +274,7 @@ export default function SimpleMerchant({ room, accountName, send, memberships, s
   const totalRoundBadges = unlistedGroups.length + newPublicCount
   return <section className="simple-workspace merchant-workspace">
     <nav className="simple-nav" aria-label="Store owner pages">
-      <select aria-label="Shop language" value={language} onChange={e=>{ const value=e.target.value as MerchantLanguage; setLanguage(value); localStorage.setItem('sc-merchant-language',value) }}>
+      <select className="language-switcher" aria-label="Shop language" value={language} onChange={e=>{ const value=e.target.value as MerchantLanguage; setLanguage(value); localStorage.setItem('sc-merchant-language',value) }}>
         <option value="en">English</option><option value="hi">हिन्दी</option><option value="te">తెలుగు</option>
       </select>
       {(Object.keys(labels) as MerchantPage[]).map(key=><button key={key} aria-pressed={page===key} onClick={()=>{setRoundBill(undefined);setPage(key)}}>
