@@ -76,8 +76,8 @@ export function VoiceButton({
       if(live.current) {notify('Microphone unavailable. Check microphone permission or type.'); setState('idle')}
     }
   }
-  return <div><button type="button" disabled={!available || ['starting','processing'].includes(state)} onClick={toggle}>
+  return <div className="voice-control"><button type="button" disabled={!available || ['starting','processing'].includes(state)} title={!available ? labels.fallback : undefined} onClick={toggle}>
     {state==='recording'?<Square size={16}/>:<Mic size={16}/>}
     {state==='recording'?labels.stop+' · '+seconds+' s':state==='processing'?labels.processing:state==='starting'?labels.opening:labels.record}
-  </button><small role="status">{message || (!available?labels.fallback:'')}</small></div>
+  </button>{message && <small role="status">{message}</small>}</div>
 }

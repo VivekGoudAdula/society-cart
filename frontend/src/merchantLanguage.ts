@@ -11,9 +11,9 @@ export const reminders={
   te:(name:string,sum:number,shop:string)=>`నమస్కారం ${name}, ${shop} వద్ద మీ బాకీ ₹${sum}. వీలైనప్పుడు చెల్లించండి. ధన్యవాదాలు!`,
 }
 export const voiceLabels = {
-  en:{record:'Dictate',stop:'Stop',opening:'Opening microphone…',processing:'Transcribing…',fallback:'Voice unavailable. Type your entry.'},
-  hi:{record:'बोलें',stop:'रोकें',opening:'माइक खुल रहा है…',processing:'आवाज़ लिख रहे हैं…',fallback:'माइक उपलब्ध नहीं है। टाइप करें।'},
-  te:{record:'చెప్పండి',stop:'ఆపండి',opening:'మైక్ తెరుస్తున్నాం…',processing:'మాటలను రాస్తున్నాం…',fallback:'మైక్ అందుబాటులో లేదు. టైప్ చేయండి.'},
+  en:{record:'Voice',stop:'Stop',opening:'Opening microphone…',processing:'Transcribing…',fallback:'Voice unavailable'},
+  hi:{record:'बोलें',stop:'रोकें',opening:'माइक खुल रहा है…',processing:'आवाज़ लिख रहे हैं…',fallback:'माइक उपलब्ध नहीं है'},
+  te:{record:'చెప్పండి',stop:'ఆపండి',opening:'మైక్ తెరుస్తున్నాం…',processing:'మాటలను రాస్తున్నాం…',fallback:'మైక్ అందుబాటులో లేదు'},
 }
 export const khataLabels = {
   en: {
