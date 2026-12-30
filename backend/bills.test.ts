@@ -8,6 +8,7 @@ import {
   readBill,
   revokeBill,
   emailPayload,
+  saveBillContact,
 } from "./bills";
 import { delivery, printable } from "../frontend/src/billLanguage";
 import { initialShop } from "../frontend/src/catalog";
@@ -114,6 +115,15 @@ test("merchant bills are store scoped, accurate, revocable and safe to share", a
   const flat = { kind: "flat", id: "space", round: 1, flat: "101" } as const;
   assert.equal(await issueBill(db, "other", flat), null);
   const issued = (await issueBill(db, owner, flat))!;
+  // A legacy closed round can lack a resident account reference.
+  await db.collection('societies').updateOne({_id:'space'},{$set:{'room.billRecipients.1':[{flat:'101',name:'Test One'}]}})
+  const legacy=(await issueBill(db,owner,flat))!
+  assert.equal(legacy.phone,'')
+  assert.equal(await saveBillContact(db,'other',legacy.token,'9876543210','one@example.test'),false)
+  assert.equal(await saveBillContact(db,owner,legacy.token,'123',''),false)
+  assert.equal(await saveBillContact(db,owner,legacy.token,'9876543210','one@example.test'),true)
+  assert.equal((await issueBill(db,owner,flat))?.phone,'919876543210')
+  await db.collection('societies').updateOne({_id:'space'},{$unset:{'room.billRecipients':1}})
   assert.match(issued.token, /^[0-9a-f]{48}$/);
   assert.equal(issued.token, (await issueBill(db, owner, flat))?.token);
   assert.equal(issued.bill.total, 960);

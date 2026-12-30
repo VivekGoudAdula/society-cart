@@ -11,7 +11,7 @@ import {extractDaybookEntries,syncAutoDaybookEntries} from './daybook'
 import {istDateKey,type DaybookEntry,type DaybookType} from '../frontend/src/daybookModel'
 import {buildTodaySummary} from './today'
 import {billingEmail,mobile} from '../frontend/src/contacts'
-import {billChoices,issueBill,revokeBill,emailPayload} from './bills'
+import {billChoices,issueBill,revokeBill,emailPayload,saveBillContact} from './bills'
 import {clearDemoDataForStore,loadDemoDataForStore} from './demo'
 
 export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_id:string) {
@@ -26,6 +26,10 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
   const customers=db.collection<Customer & {store_id:string;created_at:number}>('khataCustomers')
   const clean=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):''
   if(body?.action==='billChoices')return reply(200,await billChoices(db,store_id))
+  if(body?.action==='billContact'){
+    const ok=await saveBillContact(db,store_id,body.token,body.phone,body.email)
+    return ok?reply(200,{ok:true}):reply(400,{error:'Check the bill and Indian mobile number.'})
+  }
   if(body?.action==='emailBill'){
     const payload=await emailPayload(db,store_id,body.token,body.expected)
     if(payload==='limited')return reply(429,{error:'Email limit reached.'})

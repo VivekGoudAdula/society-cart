@@ -13,7 +13,7 @@ import { compile } from "../frontend/src/buying";
 import { billingEmail, mobile } from "../frontend/src/contacts";
 import { billDate, delivery, printable } from "../frontend/src/billLanguage";
 
-type Link = { _id: string; store_id: string; ref: BillRef; token: string };
+type Link = { _id: string; store_id: string; ref: BillRef; token: string; contact?:Contact };
 type Contact = {
   phone?: string;
   email?: string;
@@ -138,6 +138,11 @@ async function sources(db: Db, store_id: string, only?: BillRef) {
             room.billRecipients?.[r.id] ??
             (r === room.round ? room.members : []);
           const member = recipients.find((m) => m.flat === flat);
+          // Older snapshots may predate account IDs. Only reconnect a matching
+          // named member in the current round. Never infer historical ownership
+          // from a flat number alone.
+          const current = r===room.round && member && !member.account
+            ? room.members.find(m=>m.flat===flat && m.name===member.name) : undefined;
           add(
             { kind: "flat", id: _id, round: r.id, flat },
             r.store || room.store,
@@ -146,7 +151,7 @@ async function sources(db: Db, store_id: string, only?: BillRef) {
             flat,
             lines,
             paid,
-            { account: member?.account },
+            { account: member?.account || current?.account },
             member?.account || member?.name || flat,
             { savings: c.saved(packs), society: room.name },
           );
@@ -278,7 +283,21 @@ export async function issueBill(db: Db, store_id: string, ref: BillRef) {
     },
     { upsert: true, returnDocument: "after" },
   );
-  return { bill, token: link!.token, ...recipient };
+  const saved=link!.contact
+  return { bill, token: link!.token, ...recipient,
+    ...(saved?.phone?{phone:mobile(saved.phone)}:{}),
+    ...(saved?.email?{email:billingEmail(saved.email)}:{}) };
+}
+
+export async function saveBillContact(db:Db,store_id:string,token:unknown,phone:unknown,email:unknown){
+  if(typeof token!=='string'||!/^[a-f0-9]{48}$/.test(token))return false
+  const p=mobile(phone),e=billingEmail(email)
+  if(!p || (email&&!e))return false
+  const link=await links(db).findOne({store_id,token})
+  if(!link)return false
+  const [source]=await sources(db,store_id,link.ref)
+  if(!source||digest([store_id,source.bill.number])!==link._id)return false
+  return (await links(db).updateOne({_id:link._id,store_id,token},{$set:{contact:{phone:p,email:e}}})).matchedCount===1
 }
 
 async function contacts(db: Db, contact: Contact) {
@@ -318,7 +337,7 @@ export async function emailPayload(
   if (!source || digest([store_id, source.bill.number]) !== link._id)
     return null;
   const { bill } = source;
-  const contact = await contacts(db, source.contact);
+  const contact = {...await contacts(db, source.contact), ...link.contact};
   if (!contact.email || contact.email !== expected) return null;
   const limits = db.collection<{ _id: string; expires: Date; count: number }>(
     "billEmailLimits",

@@ -255,6 +255,10 @@ function BillDialog({ target, close }: { target: Target; close: () => void }) {
             {!revoked && (
               <Share
                 issued={issued}
+                refresh={async()=>{
+                  try{setIssued(await request<IssuedBill>('issueBill',{ref:selection}))}
+                  catch{setNotice(t.error)}
+                }}
                 notify={setNotice}
                 revoked={() => {
                   revoke(true)
@@ -272,10 +276,12 @@ function BillDialog({ target, close }: { target: Target; close: () => void }) {
 
 function Share({
   issued,
+  refresh,
   notify,
   revoked,
 }: {
   issued: IssuedBill
+  refresh:()=>Promise<void>
   notify: (s: string) => void
   revoked: () => void
 }) {
@@ -283,6 +289,19 @@ function Share({
   const t = words[language]
   const { url, subject, message, whatsapp, mail } = delivery(issued, location.origin)
   const [emailState, setEmailState] = useState<'idle' | 'confirm' | 'sending' | 'sent'>('idle')
+  const [editing,setEditing]=useState(false)
+  const [contact,setContact]=useState({phone:issued.phone,email:issued.email})
+  const [saving,setSaving]=useState(false)
+  async function saveContact(e:React.FormEvent){
+    e.preventDefault()
+    setSaving(true)
+    try{
+      await request('billContact',{token:issued.token,...contact})
+      await refresh()
+      setEditing(false)
+      notify(t.savedContact)
+    }catch{notify(t.error)}finally{setSaving(false)}
+  }
   const canShareFile =
     typeof navigator.canShare === 'function' &&
     navigator.canShare({ files: [new File(['PDF'], 'bill.pdf', { type: 'application/pdf' })] })
@@ -338,6 +357,16 @@ function Share({
         {whatsapp ? 'WhatsApp · +91 ' + issued.phone.slice(-10) : t.noPhone}
         {mail ? ' · ' + issued.email : ''}
       </small>
+      {editing?<form className="billing-contact" onSubmit={saveContact}>
+        <label>{language==='hi'?'मोबाइल नंबर':language==='te'?'మొబైల్ నంబర్':'Customer mobile number'}
+          <input type="tel" required value={contact.phone} onChange={e=>setContact({...contact,phone:e.target.value})} placeholder="9876543210"/>
+        </label>
+        <label>{t.contactEmail}<input type="email" value={contact.email} onChange={e=>setContact({...contact,email:e.target.value})}/></label>
+        <div className="sc-bill-actions">
+          <button className="sc-send" disabled={saving}>{saving?t.loading:t.saveContact}</button>
+          <button type="button" className="sc-send" onClick={()=>setEditing(false)}>{t.back}</button>
+        </div>
+      </form>:<button className="sc-send" onClick={()=>setEditing(true)}>{t.saveContact}</button>}
       <div className="sc-bill-actions">
         {whatsapp ? (
           <a className="sc-send primary" href={whatsapp} target="_blank" rel="noopener noreferrer">
