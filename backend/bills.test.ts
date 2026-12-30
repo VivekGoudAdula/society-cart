@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testMongo } from "./test-mongo.mjs";
 import { connect } from "./database";
-import { billChoices, issueBill, readBill, revokeBill } from "./bills";
+import {
+  billChoices,
+  issueBill,
+  readBill,
+  revokeBill,
+  emailPayload,
+} from "./bills";
 import { delivery, printable } from "../frontend/src/billLanguage";
 import { initialShop } from "../frontend/src/catalog";
 import { first } from "./rounds";
@@ -118,28 +124,52 @@ test("merchant bills are store scoped, accurate, revocable and safe to share", a
     ),
   );
   assert.equal(delivery(issued, "https://example.test").whatsapp, "");
+  await db
+    .collection("users")
+    .updateOne({ _id: "one" }, { $set: { phone: "919876543210" } });
+  const refreshed = (await issueBill(db, owner, flat))!;
+  assert.equal(
+    new URL(delivery(refreshed, "https://example.test").whatsapp).pathname,
+    "/919876543210",
+  );
+  assert.equal(
+    await emailPayload(db, "other", issued.token, "one@example.test"),
+    null,
+  );
+  assert.equal(
+    await emailPayload(db, owner, issued.token, "wrong@example.test"),
+    null,
+  );
+  const email = await emailPayload(db, owner, issued.token, "one@example.test");
+  assert.ok(email && email !== "limited" && email.to === "one@example.test");
+  assert.equal(
+    await emailPayload(db, owner, issued.token, "one@example.test"),
+    "limited",
+  );
   const visible = await readBill(db, issued.token);
   assert.doesNotMatch(
     JSON.stringify(visible),
     /costPrice|margin|email|example.test|Other Flat|phone|account|store_id|token|private/,
   );
   assert.match(printable(visible!).pay, /am=960/);
-  await db
-    .collection("societies")
-    .updateOne(
-      { _id: "space" },
-      {
-        $set: {
-          "room.round.payments.101": "Paid",
-          "room.round.status": "Closed",
-        },
+  await db.collection("societies").updateOne(
+    { _id: "space" },
+    {
+      $set: {
+        "room.round.payments.101": "Paid",
+        "room.round.status": "Closed",
       },
-    );
+    },
+  );
   assert.equal((await readBill(db, issued.token))?.due, 0);
   assert.equal(await issueBill(db, owner, { ...flat, flat: "202" }), null);
   assert.equal(await revokeBill(db, "other", issued.token), false);
   assert.equal(await revokeBill(db, owner, issued.token), true);
   assert.equal(await readBill(db, issued.token), null);
+  assert.equal(
+    await emailPayload(db, owner, issued.token, "one@example.test"),
+    null,
+  );
   assert.notEqual((await issueBill(db, owner, flat))?.token, issued.token);
   const order = (await issueBill(db, owner, { kind: "order", id: "order" }))!;
   assert.equal(order.bill.total, 1000);

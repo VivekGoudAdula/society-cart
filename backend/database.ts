@@ -3,7 +3,7 @@ import type { Room, RoomStore } from "./room-api";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ClientSession } from "mongodb";
 
-type User = { _id: string; email: string; salt: string; hash: string; name?:string; role?:'resident'|'coordinator'|'merchant'; address?:string };
+type User = { _id: string; email: string; phone?:string; billingEmail?:string; salt: string; hash: string; name?:string; role?:'resident'|'coordinator'|'merchant'; address?:string };
 type Session = { _id: string; account: string; expires: Date };
 export async function connect(
   uri = process.env.MONGODB_URI,
@@ -29,6 +29,8 @@ export async function connect(
     const transactionContext = new AsyncLocalStorage<ClientSession>();
     await Promise.all([
       users.createIndex({ email: 1 }, { unique: true }),
+      users.createIndex({ phone: 1 }, { unique: true, sparse: true }),
+      db.collection('billEmailLimits').createIndex({expires:1},{expireAfterSeconds:0}),
       sessions.createIndex({ expires: 1 }, { expireAfterSeconds: 0 }),
       db.collection('khataCustomers').createIndex({store_id:1,'entries.id':1},{unique:true,partialFilterExpression:{'entries.id':{$exists:true}}}),
       db.collection('daybookEntries').createIndex({store_id:1,id:1},{unique:true}),

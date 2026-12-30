@@ -10,6 +10,8 @@ import type {
   BillRef,
 } from "../frontend/src/billModel";
 import { compile } from "../frontend/src/buying";
+import { billingEmail, mobile } from "../frontend/src/contacts";
+import { billDate, delivery, printable } from "../frontend/src/billLanguage";
 
 type Link = { _id: string; store_id: string; ref: BillRef; token: string };
 type Contact = {
@@ -266,17 +268,8 @@ export async function issueBill(db: Db, store_id: string, ref: BillRef) {
     return null;
   const [source] = await sources(db, store_id, ref);
   if (!source) return null;
-  const { bill, contact } = source;
-  if (contact.account) {
-    const user = await db
-      .collection<{ _id: string; email: string; role: string }>("users")
-      .findOne(
-        { _id: contact.account, role: "resident" },
-        { projection: { email: 1 } },
-      );
-    if (user?.email.includes("@")) contact.email = user.email;
-    else if (user) contact.phone = user.email;
-  }
+  const { bill } = source;
+  const recipient = await contacts(db, source.contact);
   const _id = digest([store_id, bill.number]);
   const link = await links(db).findOneAndUpdate(
     { _id, store_id },
@@ -285,11 +278,81 @@ export async function issueBill(db: Db, store_id: string, ref: BillRef) {
     },
     { upsert: true, returnDocument: "after" },
   );
+  return { bill, token: link!.token, ...recipient };
+}
+
+async function contacts(db: Db, contact: Contact) {
+  if (contact.account) {
+    const user = await db
+      .collection<{
+        _id: string;
+        email: string;
+        role: string;
+        phone?: string;
+        billingEmail?: string;
+      }>("users")
+      .findOne(
+        { _id: contact.account, role: "resident" },
+        { projection: { email: 1, phone: 1, billingEmail: 1 } },
+      );
+    return {
+      email: billingEmail(user?.billingEmail || user?.email),
+      phone: mobile(user?.phone || user?.email),
+    };
+  }
+  return { email: billingEmail(contact.email), phone: mobile(contact.phone) };
+}
+
+// Resolve the recipient and PDF fields from a still-active, store-owned link.
+// The request cannot set a destination, attachment, message, or amount.
+export async function emailPayload(
+  db: Db,
+  store_id: string,
+  token: unknown,
+  expected: unknown,
+) {
+  if (typeof token !== "string" || !/^[a-f0-9]{48}$/.test(token)) return null;
+  const link = await links(db).findOne({ store_id, token });
+  if (!link) return null;
+  const [source] = await sources(db, store_id, link.ref);
+  if (!source || digest([store_id, source.bill.number]) !== link._id)
+    return null;
+  const { bill } = source;
+  const contact = await contacts(db, source.contact);
+  if (!contact.email || contact.email !== expected) return null;
+  const limits = db.collection<{ _id: string; expires: Date; count: number }>(
+    "billEmailLimits",
+  );
+  const now = Date.now();
+  for (const [key, period, max] of [
+    [contact.email, 60000, 1],
+    [store_id, 3600000, 40],
+    ["global", 3600000, 150],
+  ] as const) {
+    const _id = digest([key, period, Math.floor(now / period)]);
+    const result = await limits.findOneAndUpdate(
+      { _id },
+      {
+        $inc: { count: 1 },
+        $setOnInsert: { expires: new Date(now + period * 2) },
+      },
+      { upsert: true, returnDocument: "after" },
+    );
+    if (!result || result.count > max) return "limited";
+  }
+  const { subject, message } = delivery(
+    { bill, token, ...contact },
+    process.env.SC_ORIGIN || "https://societycart-bimtech.vercel.app",
+  );
   return {
-    bill,
-    token: link!.token,
-    phone: contact.phone || "",
-    email: contact.email || "",
+    to: contact.email,
+    subject,
+    message,
+    number: bill.number,
+    date: billDate(bill.date),
+    shop: bill.shop,
+    upi: bill.upi,
+    ...printable(bill),
   };
 }
 

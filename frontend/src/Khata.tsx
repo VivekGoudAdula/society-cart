@@ -12,19 +12,18 @@ async function api(action:string,fields:Record<string,unknown>={}){
   if(!r.ok)throw Error(data.error)
   return data
 }
-export type RoundBill={society?:string;round?:number;flat?:string;amount:number;publicOrderId?:string;customerName?:string;customerPhone?:string}
+export type RoundBill={society?:string;round?:number;flat?:string;amount:number;publicOrderId?:string;customerName?:string;customerPhone?:string;customerEmail?:string}
 export default function Khata({language,shop,bill}:{language:MerchantLanguage;shop:string;bill?:RoundBill}){
   const t=khataLabels[language]
   const {ready}=useBills()
   const [customers,list]=useState<Customer[]>([]),[selected,select]=useState(''),[search,filter]=useState(bill?.customerName||''),[sort,order]=useState<'balance'|'days'>('balance')
   const [text,typeText]=useState(''),[amount,setAmount]=useState(bill?String(bill.amount):''),[note,setNote]=useState(bill?.publicOrderId?`Store order · ${bill.customerName||''}`:bill?`Round ${bill.round} · Flat ${bill.flat}`:''),[kind,setKind]=useState('credit'),[source,setSource]=useState<'manual'|'voice'|'round'|'public'>(bill?.publicOrderId?'public':bill?'round':'manual')
   const [review,preview]=useState(''),[corrects,correct]=useState(''),[error,fail]=useState(''),[busy,lock]=useState(false)
-  const [reviewError,setReviewError]=useState(''),[draftName,setDraftName]=useState('')
+  const [reviewError,setReviewError]=useState(''),[draftName,setDraftName]=useState(bill?.customerName||'')
   const addCustomer=useRef<HTMLDetailsElement>(null)
   const customer=customers.find(c=>c._id===selected)
-  const [upi,setUpi]=useState(''),[upiDraft,editUpi]=useState(''),[copied,copyStatus]=useState(''),[phoneDraft,setPhoneDraft]=useState('')
+  const [upi,setUpi]=useState(''),[upiDraft,editUpi]=useState(''),[copied,copyStatus]=useState('')
   useEffect(()=>{api('settings').then(d=>{setUpi(d.upi);editUpi(d.upi)}).catch(e=>fail(e.message))},[])
-  useEffect(()=>{setPhoneDraft(customer?.phone||'')},[selected])
   const due=customers.filter(c=>outstanding(c.entries).balance>0).sort((a,b)=>outstanding(b.entries).days-outstanding(a.entries).days||outstanding(b.entries).balance-outstanding(a.entries).balance)
   async function load(){list(await api('list'))}
   useEffect(()=>{load().catch(e=>fail(e.message))},[])
@@ -87,7 +86,7 @@ export default function Khata({language,shop,bill}:{language:MerchantLanguage;sh
       {error && <p role="alert">{error}</p>}
       <div className="inline-actions"><button disabled={busy} onClick={()=>act(async()=>{
         let customerId=selected
-        if(!customerId){const created=await api('customer',{name:draftName.trim()});customerId=created.id;select(customerId)}
+        if(!customerId){const created=await api('customer',{name:draftName.trim(),...(bill?.customerName===draftName?{phone:bill.customerPhone,email:bill.customerEmail,flat:bill.flat}:{})});customerId=created.id;select(customerId)}
         const saved=await api('entry',{...bill,id:review,customer:customerId,type:kind,amount:Number(amount),source,note,corrects,confirmed:true})
         ready({kind:'entry',id:saved.id})
         preview('');setAmount('');setNote('');setDraftName('');select('');correct('');setSource('manual');await load();copyStatus('Entry saved.')
@@ -109,15 +108,20 @@ export default function Khata({language,shop,bill}:{language:MerchantLanguage;sh
     })}
     <details ref={addCustomer} open={Boolean(bill?.customerName && !rows.length)||undefined}><summary>Add customer</summary><form className="simple-form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=Object.fromEntries(new FormData(form));act(async()=>{const r=await api('customer',data);await load();select(r.id);filter('');setReviewError('');form.reset();if(addCustomer.current)addCustomer.current.open=false})}}>
       <label>Customer name<input key={draftName} required name="name" maxLength={80} defaultValue={draftName||bill?.customerName||''}/></label><label>Phone<input name="phone" type="tel" defaultValue={bill?.customerPhone||''}/></label><label>Flat<input name="flat" defaultValue={bill?.flat||''}/></label>
+      <label>{words[language].contactEmail}<input name="email" type="email" maxLength={254} defaultValue={bill?.customerEmail||''}/></label>
       <label>Preferred language<select name="language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="te">తెలుగు</option></select></label><button>Add customer</button></form></details>
     {customer && <><h3>{customer.name} · {money(selectedBalance)}</h3>
       {renderReminderActions(customer,true)}
-      {!customer.phone && (
-        <div className="simple-form">
-          <label>{t.phoneLabel}<input type="tel" value={phoneDraft} placeholder="9876543210" onChange={e=>setPhoneDraft(e.target.value)}/></label>
-          <button type="button" disabled={busy||!phoneDraft.trim()} onClick={()=>act(async()=>{await api('updateCustomer',{customer:customer._id,phone:phoneDraft});copyStatus(t.phoneSaved);await load()})}>{t.savePhone}</button>
-        </div>
-      )}
+      <form key={customer._id} className="simple-form" onSubmit={e=>{
+        e.preventDefault()
+        const fields=Object.fromEntries(new FormData(e.currentTarget))
+        act(async()=>{await api('updateCustomer',{customer:customer._id,...fields});copyStatus(words[language].savedContact);await load()})
+      }}>
+        <label>{t.phoneLabel}<input type="tel" name="phone" defaultValue={customer.phone} placeholder="9876543210"/></label>
+        <label>{words[language].contactEmail}<input type="email" name="email" defaultValue={customer.email} maxLength={254}/></label>
+        <button disabled={busy}>{words[language].saveContact}</button>
+        {copied===words[language].savedContact&&<small role="status">{copied}</small>}
+      </form>
       {customer.entries.map(e=><div className="line" key={e.id}><span>{new Date(e.created_at).toLocaleDateString()} · {e.type} {money(e.amount)} {e.note}{e.corrects_entry_id?' (correction)':''}</span>
       <SendBill target={{kind:'entry',id:e.id}}/>
       <button onClick={()=>{setDraftName(customer.name);correct(e.id);setAmount(String(e.amount));setKind(e.type==='credit'?'payment':'credit');setNote('Correction');setSource('manual')}}>Correct</button></div>)}

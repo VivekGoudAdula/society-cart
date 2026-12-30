@@ -11,7 +11,7 @@ export default async function gateway(req, res) {
   if (!local && !/^https:\/\/[a-z0-9.-]+$/.test(target))
     return fail(503, "Configure SC_API_ORIGIN on Vercel.");
   const path = req.url.split("?")[0];
-  if (!/^\/api\/(ledger|voice|room|public|auth\/(login|register|logout|session))$/.test(path))
+  if (!/^\/api\/(ledger|voice|room|public|auth\/(login|register|logout|session|contact))$/.test(path))
     return fail(404, "Unknown endpoint.");
   const origin = req.headers.origin;
   if (

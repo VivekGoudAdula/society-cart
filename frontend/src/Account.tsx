@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowRight, LogOut } from 'lucide-react'
-import { Logo } from './Shared'
+import { Dialog, Logo } from './Shared'
 export type Profile = { code: string; label: string; token: string }
-export type Account = { email: string; name:string; role:'resident'|'coordinator'|'merchant'; profiles: Profile[] }
+export type Account = { email: string; phone?:string; billingEmail?:string; name:string; role:'resident'|'coordinator'|'merchant'; profiles: Profile[]; refreshContact?:(phone:string,billingEmail:string)=>void }
 export const secured = !!document.querySelector('meta[name="society-accounts"]')
 async function auth(action: string, body = {}, signal?: AbortSignal) {
   const res = await fetch('/api/auth/' + action, {
@@ -14,6 +14,38 @@ async function auth(action: string, body = {}, signal?: AbortSignal) {
   const data = await res.json()
   if (!res.ok) throw Error(data.error)
   return data
+}
+function MobileField({phone=''}:{phone?:string}) {
+  return <label>Mobile number
+    <input required name="phone" type="tel" autoComplete="tel" inputMode="tel" maxLength={20}
+      defaultValue={phone.slice(-10)} placeholder="10-digit Indian mobile number"/>
+    <small className="billing-help">Use your WhatsApp number for bills and payment receipts.</small>
+  </label>
+}
+
+export function ContactSettings({account,close}:{account:Account;close:()=>void}) {
+  const [error,fail]=useState('')
+  const [busy,setBusy]=useState(false)
+  const [saved,setSaved]=useState(false)
+  return <Dialog title="Billing contact" close={close}>
+    {saved?<><p role="status">Billing contact saved.</p><button className="btn" onClick={close}>Done</button></>:
+    <form className="billing-contact" onSubmit={async e=>{
+      e.preventDefault()
+      const data=Object.fromEntries(new FormData(e.currentTarget))
+      setBusy(true);fail('')
+      try{
+        await auth('contact',data)
+        account.refreshContact?.(String(data.phone).replace(/\D/g,''),String(data.email))
+        setSaved(true)
+      }catch(err){fail((err as Error).message)}finally{setBusy(false)}
+    }}>
+      <MobileField phone={account.phone}/>
+      <label>Bill email<input type="email" autoComplete="email" name="email" required maxLength={254} defaultValue={account.billingEmail}/></label>
+      <small>Your store uses these details for bills and receipts. Your original sign-in still works.</small>
+      {error&&<span role="alert">{error}</span>}
+      <button className="btn" disabled={busy}>{busy?'Saving…':'Save contact'}</button>
+    </form>}
+  </Dialog>
 }
 export function SignOut() {
   const [failed, set] = useState(false)
@@ -79,7 +111,7 @@ export function AccountGate({ children }: { children: (a: Account) => ReactNode 
           : 'Opening Society Cart…'}
       </div>
     )
-  if (account) return children(account)
+  if (account) return children({...account,refreshContact:(phone,billingEmail)=>set({...account,phone,billingEmail})})
   return (
     <main className="join">
       <div className="garden">
@@ -132,9 +164,10 @@ export function AccountGate({ children }: { children: (a: Account) => ReactNode 
         >
           {register && <label>Your name<input required name="name" maxLength={32}/></label>}
           <label>
-            Email or phone
-            <input required type="text" autoComplete="username" name="email" maxLength={254} />
+            {register?'Email address':'Email or phone'}
+            <input required type={register?'email':'text'} autoComplete={register?'email':'username'} name="email" maxLength={254} />
           </label>
+          {register && <MobileField/>}
           {register && <fieldset className="role-choice"><legend>Choose your role</legend>
             {([['resident','Resident'],['coordinator','Society Coordinator'],['merchant','Kirana Merchant']] as const).map(([id,label])=><label key={id}><input type="radio" name="selectedRole" checked={role===id} onChange={()=>selectRole(id)}/>{label}</label>)}
           </fieldset>}

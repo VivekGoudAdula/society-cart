@@ -1,5 +1,6 @@
 import type { Bill, IssuedBill } from './billModel'
 import { money } from './round'
+import { mobile } from './contacts'
 
 export const words = {
   en: {
@@ -23,7 +24,18 @@ export const words = {
     download: 'Download PDF',
     whatsapp: 'Send on WhatsApp',
     copyMessage: 'Copy message',
-    email: 'Send by email',
+    email: 'Email PDF',
+    confirmEmail: 'Confirm email',
+    sending: 'Sending…',
+    sent: 'PDF accepted by mail server.',
+    failed: 'Email could not be confirmed. Check the recipient and mail settings.',
+    emailLink: 'Email link only',
+    noSmtp: 'PDF email is not configured. Download the PDF to attach it manually.',
+    noPhone: 'No WhatsApp number saved.',
+    sharePdf: 'Share PDF',
+    contactEmail: 'Email (optional)',
+    saveContact: 'Save contact',
+    savedContact: 'Contact saved.',
     copy: 'Copy link',
     revoke: 'Revoke link',
     revoked: 'Link revoked. The old link no longer works.',
@@ -60,7 +72,18 @@ export const words = {
     download: 'PDF डाउनलोड करें',
     whatsapp: 'WhatsApp पर भेजें',
     copyMessage: 'संदेश कॉपी करें',
-    email: 'ईमेल से भेजें',
+    email: 'PDF ईमेल करें',
+    confirmEmail: 'ईमेल भेजें',
+    sending: 'भेज रहे हैं…',
+    sent: 'मेल सर्वर ने PDF स्वीकार कर ली।',
+    failed: 'ईमेल की पुष्टि नहीं हुई। पता और मेल सेटिंग जाँचें।',
+    emailLink: 'सिर्फ लिंक ईमेल करें',
+    noSmtp: 'PDF ईमेल की सेटिंग बाकी है। PDF डाउनलोड करके खुद जोड़ें।',
+    noPhone: 'WhatsApp नंबर दर्ज नहीं है।',
+    sharePdf: 'PDF साझा करें',
+    contactEmail: 'ईमेल (वैकल्पिक)',
+    saveContact: 'संपर्क सहेजें',
+    savedContact: 'संपर्क सहेजा गया।',
     copy: 'लिंक कॉपी करें',
     revoke: 'लिंक बंद करें',
     revoked: 'पुराना लिंक अब नहीं खुलेगा।',
@@ -97,7 +120,18 @@ export const words = {
     download: 'PDF డౌన్‌లోడ్ చేయండి',
     whatsapp: 'WhatsApp లో పంపండి',
     copyMessage: 'సందేశం కాపీ చేయండి',
-    email: 'ఈమెయిల్ పంపండి',
+    email: 'PDF ఈమెయిల్ చేయండి',
+    confirmEmail: 'ఈమెయిల్ పంపండి',
+    sending: 'పంపుతున్నాం…',
+    sent: 'మెయిల్ సర్వర్ PDF స్వీకరించింది.',
+    failed: 'ఈమెయిల్ నిర్ధారణ కాలేదు. చిరునామా, సెట్టింగ్‌లు చూడండి.',
+    emailLink: 'లింక్ మాత్రమే పంపండి',
+    noSmtp: 'PDF ఈమెయిల్ సెట్టింగ్‌లు లేవు. PDF డౌన్‌లోడ్ చేసి జత చేయండి.',
+    noPhone: 'WhatsApp నంబర్ లేదు.',
+    sharePdf: 'PDF పంచుకోండి',
+    contactEmail: 'ఈమెయిల్ (ఐచ్ఛికం)',
+    saveContact: 'వివరాలు సేవ్ చేయండి',
+    savedContact: 'వివరాలు సేవ్ అయ్యాయి.',
     copy: 'లింక్ కాపీ చేయండి',
     revoke: 'లింక్ రద్దు చేయండి',
     revoked: 'పాత లింక్ ఇక పని చేయదు.',
@@ -160,10 +194,8 @@ export function delivery({ bill: b, token, phone, email }: IssuedBill, origin: s
     b.declined ? t.declined : b.due ? t.due + ' ' + money(b.due) : t.paid + ' ' + money(b.paid),
     url,
   ].join('\n')
-  const digits = phone.replace(/[^0-9]/g, '').replace(/^(?:0091|91|0)(?=\d{10}$)/, '')
-  const whatsapp = /^\d{10}$/.test(digits)
-    ? 'https://wa.me/91' + digits + '?text=' + encodeURIComponent(message)
-    : ''
+  const digits = mobile(phone)
+  const whatsapp = digits ? 'https://wa.me/' + digits + '?text=' + encodeURIComponent(message) : ''
   const mail = /^[^@\s?&#]+@[^@\s?&#]+\.[^@\s?&#]+$/.test(email)
     ? 'mailto:' +
       email +

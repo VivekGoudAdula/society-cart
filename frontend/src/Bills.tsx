@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { Check, Copy, Download, Link2Off, Mail, MessageCircle, Send, X } from 'lucide-react'
+import { Check, Copy, Download, Link2Off, Mail, MessageCircle, Send, Share2, X } from 'lucide-react'
 import { Dialog } from './Shared'
 import { money } from './round'
 import type { MerchantLanguage } from './merchantLanguage'
@@ -282,6 +282,31 @@ function Share({
   const { language } = useBills()
   const t = words[language]
   const { url, subject, message, whatsapp, mail } = delivery(issued, location.origin)
+  const [emailState, setEmailState] = useState<'idle' | 'confirm' | 'sending' | 'sent'>('idle')
+  const canShareFile =
+    typeof navigator.canShare === 'function' &&
+    navigator.canShare({ files: [new File(['PDF'], 'bill.pdf', { type: 'application/pdf' })] })
+  async function emailPdf() {
+    if (emailState === 'idle') {
+      setEmailState('confirm')
+      notify('')
+      return
+    }
+    if (emailState !== 'confirm') return
+    setEmailState('sending')
+    try {
+      const result = await request<{ sent?: boolean }>('emailBill', {
+        token: issued.token,
+        expected: issued.email,
+      })
+      if (!result.sent) throw Error('Unconfirmed')
+      setEmailState('sent')
+      notify(t.sent)
+    } catch (e) {
+      setEmailState('idle')
+      notify((e as Error).message === '429' ? t.limit : t.failed)
+    }
+  }
   async function copy(value: string) {
     try {
       await navigator.clipboard.writeText(value)
@@ -290,23 +315,13 @@ function Share({
       notify(value)
     }
   }
-  function send(e: React.MouseEvent<HTMLAnchorElement>) {
-    if (
-      !navigator.canShare ||
-      !navigator.share ||
-      !(matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent))
-    )
-      return
+  async function shareFile() {
     try {
       const files = [billFile(issued.bill)]
-      if (!navigator.canShare({ files })) return
-      const share = navigator.share({ files, title: subject, text: message })
-      e.preventDefault()
-      share.catch((err) => {
-        if (err.name !== 'AbortError') location.assign(whatsapp)
-      })
-    } catch {
-      /* The ordinary link is the fallback for unsupported files. */
+      if (!navigator.canShare({ files })) return notify(t.error)
+      await navigator.share({ files, title: subject, text: message })
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') notify(t.error)
     }
   }
   async function revoke() {
@@ -319,15 +334,13 @@ function Share({
   }
   return (
     <>
+      <small>
+        {whatsapp ? 'WhatsApp · +91 ' + issued.phone.slice(-10) : t.noPhone}
+        {mail ? ' · ' + issued.email : ''}
+      </small>
       <div className="sc-bill-actions">
         {whatsapp ? (
-          <a
-            className="sc-send primary"
-            href={whatsapp}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={send}
-          >
+          <a className="sc-send primary" href={whatsapp} target="_blank" rel="noopener noreferrer">
             <MessageCircle size={17} />
             {t.whatsapp}
           </a>
@@ -337,21 +350,42 @@ function Share({
             {t.copyMessage}
           </button>
         )}
-        {mail && (
+        {mail && issued.emailReady && (
+          <button
+            className="sc-send"
+            disabled={emailState === 'sending' || emailState === 'sent'}
+            onClick={emailPdf}
+          >
+            <Mail size={17} />
+            {emailState === 'confirm'
+              ? t.confirmEmail
+              : emailState === 'sending'
+                ? t.sending
+                : t.email}
+          </button>
+        )}
+        {mail && !issued.emailReady && (
           <a className="sc-send" href={mail}>
             <Mail size={17} />
-            {t.email}
+            {t.emailLink}
           </a>
         )}
         <button className="sc-send" onClick={() => copy(url)}>
           <Copy size={17} />
           {t.copy}
         </button>
-        <button className="sc-send revoke" onClick={revoke}>
+        {canShareFile && (
+          <button className="sc-send" onClick={shareFile}>
+            <Share2 size={17} />
+            {t.sharePdf}
+          </button>
+        )}
+        <button className="sc-send revoke" disabled={emailState === 'sending'} onClick={revoke}>
           <Link2Off size={17} />
           {t.revoke}
         </button>
       </div>
+      {mail && !issued.emailReady && <small>{t.noSmtp}</small>}
       <small>{t.private}</small>
     </>
   )

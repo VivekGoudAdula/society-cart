@@ -177,6 +177,7 @@ function App({ profiles, account }: { profiles?: Profile[]; account?: Account })
           room={room}
           role={account?.role || role.id}
           accountName={account?.name}
+          account={account}
           cart={cart}
           packed={room.packed}
           send={send}

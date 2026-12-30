@@ -1,5 +1,5 @@
 export type Entry = {id:string; type:'credit'|'payment'; amount:number; note:string; source:'manual'|'voice'|'round'|'public'; created_at:number; corrects_entry_id?:string; isDemo?:boolean}
-export type Customer = {_id:string; name:string; phone:string; flat:string; preferred_language:string; last_reminded_at?:number; isDemo?:boolean; entries:Entry[]}
+export type Customer = {_id:string; name:string; phone:string; email?:string; flat:string; preferred_language:string; last_reminded_at?:number; isDemo?:boolean; entries:Entry[]}
 export function customerMatch(customer:Customer, query:string){
   const fold=(s:string)=>s.normalize('NFKC').toLocaleLowerCase().trim()
   const q=fold(query)
@@ -26,10 +26,11 @@ export function outstanding(entries:Entry[], now=Date.now()) {
   return {balance,days:0}
 }
 import {reminders,type MerchantLanguage} from './merchantLanguage'
+import {mobile} from './contacts'
 export function reminder(c:Customer,shop:string,upi:string){
   const balance=outstanding(c.entries).balance
   const language:MerchantLanguage=c.preferred_language==='hi'||c.preferred_language==='te'?c.preferred_language:'en'
   const text=reminders[language](c.name,balance,shop)+(upi?'\nupi://pay?'+new URLSearchParams({pa:upi,pn:shop,am:String(balance),cu:'INR'}):'')
-  const digits=c.phone.replace(/\D/g,'').replace(/^0(?=\d{10}$)/,'')
-  return {text,url:digits?'https://wa.me/'+(digits.length===10?'91':'')+digits+'?text='+encodeURIComponent(text):''}
+  const digits=mobile(c.phone)
+  return {text,url:digits?'https://wa.me/'+digits+'?text='+encodeURIComponent(text):''}
 }

@@ -4,6 +4,9 @@
   "installCommand": "npm ci --include=dev",
   "buildCommand": "npm run build:web",
   "outputDirectory": "dist",
+  "functions": {
+    "api/ledger.mjs": { "includeFiles": "node_modules/@fontsource/noto-sans*/files/*-400-normal.woff" }
+  },
   "rewrites": [
     {"source":"/b/:token","destination":"/index.html"},
     {"source":"/s/:slug","destination":"/index.html"}

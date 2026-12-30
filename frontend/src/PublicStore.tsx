@@ -62,6 +62,7 @@ const copy = {
     yourDetails: 'Your details',
     name: 'Name',
     phone: 'Phone number',
+    email: 'Email for PDF receipts (optional)',
     flat: 'Flat or address (optional)',
     placeOrder: 'Place order',
     submitting: 'Submitting…',
@@ -86,6 +87,7 @@ const copy = {
     yourDetails: 'आपका विवरण',
     name: 'नाम',
     phone: 'फ़ोन नंबर',
+    email: 'PDF रसीद के लिए ईमेल (वैकल्पिक)',
     flat: 'फ्लैट या पता (वैकल्पिक)',
     placeOrder: 'ऑर्डर भेजें',
     submitting: 'भेजा जा रहा है…',
@@ -110,6 +112,7 @@ const copy = {
     yourDetails: 'మీ వివరాలు',
     name: 'పేరు',
     phone: 'ఫోన్ నంబర్',
+    email: 'PDF రసీదుల కోసం ఈమెయిల్ (ఐచ్ఛికం)',
     flat: 'ఫ్లాట్ లేదా చిరునామా (ఐచ్ఛికం)',
     placeOrder: 'ఆర్డర్ పంపండి',
     submitting: 'పంపుతున్నాం…',
@@ -147,6 +150,7 @@ export default function PublicStore({ slug }: { slug: string }) {
   const [error, setError] = useState('')
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
+  const [email,setEmail]=useState('')
   const [flat, setFlat] = useState('')
   const [receipt, setReceipt] = useState<{
     id: string
@@ -440,6 +444,7 @@ export default function PublicStore({ slug }: { slug: string }) {
                             slug: store.slug,
                             name,
                             phone,
+                            email,
                             flat,
                             text,
                             items: draft,
@@ -454,6 +459,7 @@ export default function PublicStore({ slug }: { slug: string }) {
                     >
                       <label>{t.name}<input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></label>
                       <label>{t.phone}<input required type="tel" maxLength={20} placeholder="9876543210" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
+                      <label>{t.email}<input type="email" autoComplete="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/></label>
                       <label>{t.flat}<input maxLength={80} value={flat} onChange={(e) => setFlat(e.target.value)} /></label>
                       <button className="btn" disabled={busy}>
                         <Check size={17} /> {busy ? t.submitting : t.placeOrder}

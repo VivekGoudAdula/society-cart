@@ -191,7 +191,6 @@ export default function Today({
           <small>{room.store} {room.isDemo && <span className="demo-tag">{t.demoTag}</span>}</small>
           <h2>{t.greeting(merchantName)}</h2>
         </div>
-        <SendBill/>
         <span className="today-store-pill">
           {t.storeCodeLabel} <strong>{room.storeCode || room.code}</strong>
         </span>
@@ -222,9 +221,12 @@ export default function Today({
           ) : (
             <p className="today-empty">{t.noCollections}</p>
           )}
-          <button type="button" className="today-link-btn" onClick={() => onNavigate('daybook')}>
-            {labels.daybook} <ArrowRight size={14} />
-          </button>
+          <div className="collection-actions">
+            <button type="button" className="today-link-btn" onClick={() => onNavigate('daybook')}>
+              {labels.daybook} <ArrowRight size={14} />
+            </button>
+            <SendBill/>
+          </div>
         </article>
 
         {/* 2. Pending deliveries and rounds closing soon */}

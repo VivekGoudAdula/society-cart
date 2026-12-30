@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { Product } from "../frontend/src/catalog";
 import type { Room } from "./room-api";
 import { readBill } from "./bills";
+import {billingEmail,mobile} from '../frontend/src/contacts'
 import {
   cleanProductPhrase,
   extract,
@@ -44,6 +45,7 @@ export type PublicOrderItem =
     };
 
 export type PublicOrder = {
+  email?: string;
   preferred_language?: "hi" | "te" | "en";
   _id: string;
   store_id: string;
@@ -297,8 +299,9 @@ export async function publicStoreApi(
     if (!found.room.shop.open) return reply(409, { error: "Store orders are currently paused." });
 
     const name = clean(body.name, 80);
-    const rawPhone = clean(body.phone, 20).replace(/[\s()-]/g, "");
-    const phone = rawPhone.replace(/^0(?=\d{10}$)/, "");
+    const phone = mobile(body.phone);
+    const email=billingEmail(body.email)
+    if(body.email&&!email)return reply(400,{error:"Please enter a valid email address."})
     const flat = clean(body.flat, 80);
     const rawText = clean(body.text, 500);
     if (!name) return reply(400, { error: "Enter your name." });
@@ -381,6 +384,7 @@ export async function publicStoreApi(
       store: found.room.store,
       name,
       phone,
+      email,
       flat,
       rawText,
       items: verified,

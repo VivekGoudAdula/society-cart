@@ -1,5 +1,5 @@
 // Vercel is the browser's only origin. Forward only the app cookie and known routes.
-export default async function gateway(req, res) {
+export default async function gateway(req, res, billing) {
   res.setHeader("Cache-Control", "private, no-store");
   const fail = (status, error) => {
     res.writeHead(status, { "Content-Type": "application/json" });
@@ -11,7 +11,7 @@ export default async function gateway(req, res) {
   if (!local && !/^https:\/\/[a-z0-9.-]+$/.test(target))
     return fail(503, "Configure SC_API_ORIGIN on Vercel.");
   const path = req.url.split("?")[0];
-  if (!/^\/api\/(ledger|voice|public|room|auth\/(login|register|logout|session))$/.test(path))
+  if (!/^\/api\/(ledger|voice|public|room|auth\/(login|register|logout|session|contact))$/.test(path))
     return fail(404, "Unknown endpoint.");
   const origin = req.headers.origin;
   if (
@@ -23,6 +23,8 @@ export default async function gateway(req, res) {
     return fail(403, "Use the configured Society Cart address.");
   const body = JSON.stringify(req.body);
   if (!body || body.length >= (path === '/api/voice' ? 1500000 : ['/api/public','/api/ledger'].includes(path) ? 12000 : 5000)) return fail(400, "Invalid request size.");
+  const email = path === '/api/ledger' && req.body.action === 'emailBill'
+  if (email && !billing?.enabled) return fail(503, 'Email delivery is not configured.')
   const cookie =
     (req.headers.cookie || "")
       .split(/;\s*/)
@@ -35,7 +37,18 @@ export default async function gateway(req, res) {
       redirect: "error",
       signal: AbortSignal.timeout(23000),
     });
-    const data = await upstream.json();
+    let data = await upstream.json();
+    if (upstream.ok && path === '/api/ledger') {
+      if (req.body.action === 'issueBill') data.emailReady = !!billing?.enabled
+      if (email) {
+        try {
+          await billing.send(data)
+          data = {sent:true}
+        } catch {
+          return fail(502, 'Could not confirm email delivery.')
+        }
+      }
+    }
     const session = upstream.headers.get("set-cookie");
     if (session) res.setHeader("Set-Cookie", session);
     res.writeHead(upstream.status, { "Content-Type": "application/json" });

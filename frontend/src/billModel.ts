@@ -28,4 +28,10 @@ export type BillChoice = {
   total: number
   entry?: Bill['entry']
 }
-export type IssuedBill = { bill: Bill; token: string; phone: string; email: string }
+export type IssuedBill = {
+  bill: Bill
+  token: string
+  phone: string
+  email: string
+  emailReady?: boolean
+}

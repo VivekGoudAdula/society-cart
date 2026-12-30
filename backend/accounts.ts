@@ -7,6 +7,7 @@ import {
 } from "node:crypto";
 import type { Database } from "./database";
 import { MongoServerError } from "mongodb";
+import { mobile, billingEmail } from '../frontend/src/contacts'
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {first} from "./rounds";
 import {fullKiranaShop, initialShop} from "../frontend/src/catalog";
@@ -74,7 +75,7 @@ export function accounts(db: Database, secure: boolean) {
       if (!user) return send(200, null);
       const profile = await db.users.findOne(
         { _id: user.id },
-        { projection: { email: 1, name:1, role:1 } },
+        { projection: { email: 1, name:1, role:1, phone:1, billingEmail:1 } },
       );
       if (!profile) return send(200, null);
       if (!profile.role) return send(409,{error:'This older account needs a role migration before sign-in.'});
@@ -87,6 +88,8 @@ export function accounts(db: Database, secure: boolean) {
       }
       return send(200, {
         email: profile.email,
+        phone: profile.phone || mobile(profile.email),
+        billingEmail: profile.billingEmail || billingEmail(profile.email),
         name: profile.name,
         role: profile.role,
         profiles: await db.profiles(user.id),
@@ -113,7 +116,7 @@ export function accounts(db: Database, secure: boolean) {
       send(200, { ok: true });
     }
     if (action === "logout") return rotate();
-    if (!["register", "login"].includes(action))
+    if (!["register", "login", "contact"].includes(action))
       return send(404, { error: "Unknown action." });
     if (Date.now() >= reset) {
       attempts.clear();
@@ -138,6 +141,23 @@ export function accounts(db: Database, secure: boolean) {
     }
     const email =
       typeof data?.email === "string" ? data.email.trim().toLowerCase() : "";
+    const phone=mobile(data?.phone)
+    if(action==='contact'||action==='register'){
+      if(!phone)return send(400,{error:'Enter a valid 10-digit Indian mobile number.'})
+      if(!billingEmail(email))return send(400,{error:'Enter a valid email address for bills.'})
+      if(action==='contact'&&!user)return send(401,{error:'Sign in again.'})
+      const existing=await db.users.findOne({email:{$in:[phone,'+'+phone,phone.slice(2)]}})
+      if(existing&&existing._id!==user?.id)return send(409,{error:'This number is already used for sign-in.'})
+      if(action==='contact'&&user){
+        try{
+          await db.users.updateOne({_id:user.id},{$set:{phone,billingEmail:email}})
+          return send(200,{ok:true})
+        }catch(e){
+          if(e instanceof MongoServerError&&e.code===11000)return send(409,{error:'This mobile number is already registered.'})
+          throw e
+        }
+      }
+    }
     const password = data?.password;
     if (
       !(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || /^\+?[0-9]{8,15}$/.test(email)) ||
@@ -151,7 +171,8 @@ export function accounts(db: Database, secure: boolean) {
       });
     working++;
     try {
-      const row = await db.users.findOne({ email });
+      const row = await db.users.findOne({ email }) ??
+        (action==='login' && mobile(email) ? await db.users.findOne({phone:mobile(email)}) : null);
       const salt = row?.salt ?? randomBytes(16).toString("hex");
       const hash = await derive(password, salt);
       if (action === "register") {
@@ -173,6 +194,7 @@ export function accounts(db: Database, secure: boolean) {
           await db.users.insertOne({
             _id: id,
             email,
+            phone,
             salt,
             hash: hash.toString("hex"),
             name,role,address,

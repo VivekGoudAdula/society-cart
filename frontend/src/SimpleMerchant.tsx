@@ -73,6 +73,7 @@ function groupUnlisted(room: Room): GroupedUnlisted[] {
     .sort((a, b) => b.flatsCount - a.flatsCount || b.totalQuantity - a.totalQuantity)
 }
 type PublicOrderRow = {
+  email?: string
   _id: string
   name: string
   phone: string
@@ -599,6 +600,7 @@ function MerchantTabs({ room, accountName, send, memberships, switchMembership, 
                           publicOrderId: ord._id,
                           customerName: ord.name,
                           customerPhone: ord.phone,
+                          customerEmail: ord.email,
                           flat: ord.flat,
                         })
                         setPage('khata')

@@ -4,6 +4,9 @@
   "installCommand": "npm --prefix frontend ci --include=dev",
   "buildCommand": "npm --prefix frontend run build:web",
   "outputDirectory": "frontend/dist",
+  "functions": {
+    "api/ledger.mjs": { "includeFiles": "frontend/node_modules/@fontsource/noto-sans*/files/*-400-normal.woff" }
+  },
   "rewrites": [
     {
       "source": "/b/:token",

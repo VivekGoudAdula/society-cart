@@ -10,7 +10,8 @@ import {ensureStoreSlug,isValidSlug,type PublicOrder} from './public-store'
 import {extractDaybookEntries,syncAutoDaybookEntries} from './daybook'
 import {istDateKey,type DaybookEntry,type DaybookType} from '../frontend/src/daybookModel'
 import {buildTodaySummary} from './today'
-import {billChoices,issueBill,revokeBill} from './bills'
+import {billingEmail,mobile} from '../frontend/src/contacts'
+import {billChoices,issueBill,revokeBill,emailPayload} from './bills'
 import {clearDemoDataForStore,loadDemoDataForStore} from './demo'
 
 export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_id:string) {
@@ -25,6 +26,11 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
   const customers=db.collection<Customer & {store_id:string;created_at:number}>('khataCustomers')
   const clean=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):''
   if(body?.action==='billChoices')return reply(200,await billChoices(db,store_id))
+  if(body?.action==='emailBill'){
+    const payload=await emailPayload(db,store_id,body.token,body.expected)
+    if(payload==='limited')return reply(429,{error:'Email limit reached.'})
+    return payload?reply(200,payload):reply(409,{error:'Please reopen the bill to check the recipient.'})
+  }
   if(body?.action==='issueBill'){
     const issued=await issueBill(db,store_id,body.ref)
     return issued?reply(200,issued):reply(404,{error:'Bill unavailable.'})
@@ -169,9 +175,10 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
   }
   if(body?.action==='list') return reply(200,await customers.find({store_id},{projection:{store_id:0}}).toArray())
   if(body?.action==='customer'){
-    const name=clean(body.name,80),phone=clean(body.phone,18)
-    if(!name || (phone && !/^\+?\d{10,15}$/.test(phone)))return reply(400,{error:'Enter a name and a valid phone number.'})
-    const customer={_id:randomUUID(),store_id,name,phone,flat:clean(body.flat,24),preferred_language:clean(body.language,2)||'en',created_at:Date.now(),entries:[]}
+    const name=clean(body.name,80),phone=mobile(body.phone),email=billingEmail(body.email)
+    if(!name || (body.phone&&!phone))return reply(400,{error:'Enter a name and a valid Indian mobile number.'})
+    if(body.email&&!email)return reply(400,{error:'Enter a valid email address.'})
+    const customer={_id:randomUUID(),store_id,name,phone,email,flat:clean(body.flat,24),preferred_language:clean(body.language,2)||'en',created_at:Date.now(),entries:[]}
     await customers.insertOne(customer)
     return reply(201,{id:customer._id})
   }
@@ -193,10 +200,12 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
     return reply(200,{last_reminded_at})
   }
   if(body?.action==='updateCustomer'){
-    const phone=clean(body.phone,18)
+    const phone=mobile(body.phone),email=billingEmail(body.email)
     const preferred_language=clean(body.language,2)
-    if(phone && !/^\+?\d{10,15}$/.test(phone))return reply(400,{error:'Enter a valid phone number.'})
+    if(body.phone&&!phone)return reply(400,{error:'Enter a valid Indian mobile number.'})
+    if(body.email&&!email)return reply(400,{error:'Enter a valid email address.'})
     const patch:Record<string,string>={}
+    if(body.email!==undefined)patch.email=email
     if(body.phone!==undefined)patch.phone=phone
     if(preferred_language==='en'||preferred_language==='hi'||preferred_language==='te')patch.preferred_language=preferred_language
     if(!Object.keys(patch).length)return reply(400,{error:'Provide a phone number or language to update.'})

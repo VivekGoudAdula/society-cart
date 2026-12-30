@@ -100,6 +100,15 @@ API keys and database credentials must live **only** in server environment varia
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `SC_API_ORIGIN` | Yes (Production) | Exact HTTPS origin of the Render API service (for example `https://society-cart-api.onrender.com`, no trailing slash). Forwarded by `backend/proxy.mjs` (`api/` routes). |
+| `SMTP_HOST` | For PDF email | SMTP hostname for your sending mailbox. |
+| `SMTP_USER` | For PDF email | SMTP username, usually the mailbox address. |
+| `SMTP_PASS` | For PDF email | Mailbox app password or SMTP credential. Keep it in server-side Vercel settings. |
+| `SMTP_PORT` | Optional | Defaults to 465 with TLS. Use 587 for mandatory STARTTLS. |
+| `SMTP_FROM` | Optional | Sender address approved by the mailbox provider. Defaults to `SMTP_USER`. |
+
+Redeploy Vercel after changing these settings. The merchant opens **Send bill**, checks the contact, then selects **Email PDF** and **Confirm email**. The Vercel ledger function authenticates through the Render API and attaches a PDF made from the stored bill. The mail server can accept a message before it reaches the recipient's inbox. Without SMTP, merchants can download the file and attach it manually or use **Email link only**.
+
+Existing accounts can add their WhatsApp number and receipt email under **Workspace**. WhatsApp opens a draft addressed to the stored Indian number. The user still taps Send. **Share PDF** opens the device share sheet and requires a recipient selection.
 
 ### Backend API service (Render / standalone Node server)
 

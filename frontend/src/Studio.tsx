@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeft, ChevronDown, UserPlus } from 'lucide-react'
-import { SignOut } from './Account'
+import { ContactSettings, SignOut, type Account } from './Account'
 import Resident from './Resident'
 import SimpleCoordinator from './SimpleCoordinator'
 import SimpleMerchant from './SimpleMerchant'
@@ -13,13 +13,15 @@ type Props = {
   packed: boolean
   role: string
   accountName?:string
+  account?:Account
   memberships?:{token:string;code:string;label:string}[]
   switchMembership?:(token:string)=>void
   room: Room
   send: (body: RequestData) => Promise<boolean>
 }
-export default function Studio({ cart, role, room, send, accountName, memberships, switchMembership }: Props) {
+export default function Studio({ cart, role, room, send, account, accountName, memberships, switchMembership }: Props) {
   const [invite, setInvite] = useState(false)
+  const [contact,setContact]=useState(false)
   const resident = role === 'resident'
   return (
     <div className="studio">
@@ -32,6 +34,7 @@ export default function Studio({ cart, role, room, send, accountName, membership
               <strong>{accountName} · {role === 'merchant'?'Store owner':role === 'coordinator'?'Coordinator':'Resident'}</strong>
               <small>{room.name} · {room.store}{resident ? ' · '+room.flat : ''}</small>
               <small>Buying round · {room.round.status}</small>
+              {account&&<button onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');setContact(true)}}>{account.phone?'Billing contact':'Add mobile number'}</button>}
               {role==='merchant' && memberships && <label>Switch workspace<select aria-label="Store workspace" value={room.token} onChange={e=>switchMembership?.(e.target.value)}>{memberships.map(p=><option key={p.token} value={p.token}>{p.label}</option>)}</select></label>}
               {!room.rehearsal && role==='coordinator' && <button onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');setInvite(true)}}><UserPlus size={16}/> Invite residents</button>}
               {!room.access && <a href="#join/">Switch society</a>}
@@ -57,6 +60,7 @@ export default function Studio({ cart, role, room, send, accountName, membership
             ))}
         </div>
         {invite && <Invite room={room} close={() => setInvite(false)} />}
+        {contact&&account&&<ContactSettings account={account} close={()=>setContact(false)}/>}
         {role === 'coordinator' ? (
           <SimpleCoordinator room={room} send={send} />
         ) : role === 'merchant' ? (

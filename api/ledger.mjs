@@ -1,1 +1,1 @@
-export { default } from '../backend/proxy.mjs'
+export { default } from '../frontend/api/ledger.mjs'
