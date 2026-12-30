@@ -210,6 +210,7 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
     if(body.email&&!email)return reply(400,{error:'Enter a valid email address.'})
     const patch:Record<string,string>={}
     if(body.email!==undefined)patch.email=email
+    if(body.flat!==undefined)patch.flat=clean(body.flat,24)
     if(body.phone!==undefined)patch.phone=phone
     if(preferred_language==='en'||preferred_language==='hi'||preferred_language==='te')patch.preferred_language=preferred_language
     if(!Object.keys(patch).length)return reply(400,{error:'Provide a phone number or language to update.'})

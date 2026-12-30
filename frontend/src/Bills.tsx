@@ -366,7 +366,9 @@ function Share({
           <button className="sc-send" disabled={saving}>{saving?t.loading:t.saveContact}</button>
           <button type="button" className="sc-send" onClick={()=>setEditing(false)}>{t.back}</button>
         </div>
-      </form>:<button className="sc-send" onClick={()=>setEditing(true)}>{t.saveContact}</button>}
+      </form>:<button className="sc-send" onClick={()=>setEditing(true)}>
+        {whatsapp?t.saveContact:language==='hi'?'WhatsApp नंबर जोड़ें':language==='te'?'WhatsApp నంబర్ జోడించండి':'Add WhatsApp number'}
+      </button>}
       <div className="sc-bill-actions">
         {whatsapp ? (
           <a className="sc-send primary" href={whatsapp} target="_blank" rel="noopener noreferrer">

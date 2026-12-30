@@ -124,6 +124,10 @@ test("merchant bills are store scoped, accurate, revocable and safe to share", a
   assert.equal(await saveBillContact(db,owner,legacy.token,'9876543210','one@example.test'),true)
   assert.equal((await issueBill(db,owner,flat))?.phone,'919876543210')
   await db.collection('societies').updateOne({_id:'space'},{$unset:{'room.billRecipients':1}})
+  await db.collection('khataCustomers').insertOne({_id:'linked',store_id:owner,name:'Test One',flat:'101',
+    phone:'9876543210',email:'one@example.test',preferred_language:'hi',entries:[]})
+  assert.equal((await issueBill(db,owner,flat))?.phone,'919876543210')
+  await db.collection('khataCustomers').deleteOne({_id:'linked'})
   assert.match(issued.token, /^[0-9a-f]{48}$/);
   assert.equal(issued.token, (await issueBill(db, owner, flat))?.token);
   assert.equal(issued.bill.total, 960);

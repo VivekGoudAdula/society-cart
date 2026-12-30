@@ -91,6 +91,13 @@ async function sources(db: Db, store_id: string, only?: BillRef) {
     const spaces = await societies
       .find({ ...store, ...(only ? { _id: only.id } : {}) })
       .toArray();
+    // Khata contacts belong to the merchant. Match a flat only when it
+    // identifies one linked society and one customer for this store.
+    const allSpaces = only ? await societies.find(store).toArray() : spaces;
+    const customers = await db.collection<Customer & {store_id:string}>('khataCustomers')
+      .find({store_id},{projection:{name:1,flat:1,phone:1,email:1,preferred_language:1}}).toArray();
+    const normalizeFlat=(v:string)=>(v||'').toUpperCase().replace(/[\s-]/g,'');
+    const normalizeName=(v:string)=>(v||'').normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g,' ');
     for (const { _id, room } of spaces) {
       for (const r of [room.round, ...room.history]) {
         if (r.status === "Open" || (only && only.round !== r.id)) continue;
@@ -143,15 +150,25 @@ async function sources(db: Db, store_id: string, only?: BillRef) {
           // from a flat number alone.
           const current = r===room.round && member && !member.account
             ? room.members.find(m=>m.flat===flat && m.name===member.name) : undefined;
+          const name=member?.name || (r===room.round?room.members.find(m=>m.flat===flat)?.name:'') || '';
+          const flatKey=normalizeFlat(flat);
+          const uniqueSociety=allSpaces.filter(s=>s.room.members.some(m=>normalizeFlat(m.flat)===flatKey)).length===1;
+          const matches=customers.filter(c=>normalizeFlat(c.flat)===flatKey &&
+            (!name || normalizeName(c.name)===normalizeName(name)));
+          const namedMatches=name?customers.filter(c=>!c.flat && normalizeName(c.name)===normalizeName(name)):[];
+          const uniqueName=name && allSpaces.reduce((n,s)=>n+s.room.members.filter(m=>normalizeName(m.name)===normalizeName(name)).length,0)===1;
+          const khata=uniqueSociety && matches.length===1 ? matches[0] :
+            uniqueName && namedMatches.length===1 ? namedMatches[0] : undefined;
           add(
             { kind: "flat", id: _id, round: r.id, flat },
             r.store || room.store,
             r.closedAt || r.deadline,
-            member?.name || "",
+            name,
             flat,
             lines,
             paid,
-            { account: member?.account || current?.account },
+            { account: member?.account || current?.account, phone:khata?.phone, email:khata?.email,
+              preferred_language:khata?.preferred_language },
             member?.account || member?.name || flat,
             { savings: c.saved(packs), society: room.name },
           );
@@ -315,8 +332,8 @@ async function contacts(db: Db, contact: Contact) {
         { projection: { email: 1, phone: 1, billingEmail: 1 } },
       );
     return {
-      email: billingEmail(user?.billingEmail || user?.email),
-      phone: mobile(user?.phone || user?.email),
+      email: billingEmail(user?.billingEmail || user?.email) || billingEmail(contact.email),
+      phone: mobile(contact.phone) || mobile(user?.phone || user?.email),
     };
   }
   return { email: billingEmail(contact.email), phone: mobile(contact.phone) };

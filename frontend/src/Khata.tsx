@@ -104,6 +104,7 @@ export default function Khata({language,shop,bill}:{language:MerchantLanguage;sh
         <button type="button" className="role-row" aria-pressed={selected===c._id} onClick={()=>{select(c._id);correct('')}}>{c.name} · {c.flat||c.phone||c._id.slice(-5)} · {money(info.balance)} · {info.days} days</button>
         {c.isDemo && <span className="demo-tag">Demo</span>}
         {renderReminderActions(c,false)}
+        {c.entries.length>0 && <SendBill target={{kind:'entry',id:[...c.entries].sort((a,b)=>b.created_at-a.created_at)[0].id}}/>}
       </div>
     })}
     <details ref={addCustomer} open={Boolean(bill?.customerName && !rows.length)||undefined}><summary>Add customer</summary><form className="simple-form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=Object.fromEntries(new FormData(form));act(async()=>{const r=await api('customer',data);await load();select(r.id);filter('');setReviewError('');form.reset();if(addCustomer.current)addCustomer.current.open=false})}}>
@@ -118,6 +119,7 @@ export default function Khata({language,shop,bill}:{language:MerchantLanguage;sh
         act(async()=>{await api('updateCustomer',{customer:customer._id,...fields});copyStatus(words[language].savedContact);await load()})
       }}>
         <label>{t.phoneLabel}<input type="tel" name="phone" defaultValue={customer.phone} placeholder="9876543210"/></label>
+        <label>Flat number<input name="flat" defaultValue={customer.flat} maxLength={24} placeholder="101"/></label>
         <label>{words[language].contactEmail}<input type="email" name="email" defaultValue={customer.email} maxLength={254}/></label>
         <button disabled={busy}>{words[language].saveContact}</button>
         {copied===words[language].savedContact&&<small role="status">{copied}</small>}
