@@ -12,6 +12,7 @@ import {istDateKey,type DaybookEntry,type DaybookType} from '../frontend/src/day
 import {buildTodaySummary} from './today'
 import {billingEmail,mobile} from '../frontend/src/contacts'
 import {billChoices,issueBill,revokeBill,emailPayload,saveBillContact} from './bills'
+import {enqueue} from './bill-delivery'
 import {clearDemoDataForStore,loadDemoDataForStore} from './demo'
 
 export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_id:string) {
@@ -26,6 +27,15 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
   const customers=db.collection<Customer & {store_id:string;created_at:number}>('khataCustomers')
   const clean=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):''
   if(body?.action==='billChoices')return reply(200,await billChoices(db,store_id))
+  if(body?.action==='queueBills'){
+    if(!Array.isArray(body.refs)||body.refs.length>100)return reply(400,{error:'Select up to 100 bills.'})
+    let count=0
+    for(const ref of body.refs){
+      if(!ref||!['flat','order','entry','receipt'].includes(ref.kind))continue
+      if(await enqueue(db,store_id,ref,true))count++
+    }
+    return reply(200,{count})
+  }
   if(body?.action==='billContact'){
     const ok=await saveBillContact(db,store_id,body.token,body.phone,body.email)
     return ok?reply(200,{ok:true}):reply(400,{error:'Check the bill and Indian mobile number.'})
@@ -182,7 +192,7 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
     const name=clean(body.name,80),phone=mobile(body.phone),email=billingEmail(body.email)
     if(!name || (body.phone&&!phone))return reply(400,{error:'Enter a name and a valid Indian mobile number.'})
     if(body.email&&!email)return reply(400,{error:'Enter a valid email address.'})
-    const customer={_id:randomUUID(),store_id,name,phone,email,flat:clean(body.flat,24),preferred_language:clean(body.language,2)||'en',created_at:Date.now(),entries:[]}
+    const customer={_id:randomUUID(),store_id,name,phone,email,whatsappConsent:body.whatsappConsent==='on'||body.whatsappConsent===true,flat:clean(body.flat,24),preferred_language:clean(body.language,2)||'en',created_at:Date.now(),entries:[]}
     await customers.insertOne(customer)
     return reply(201,{id:customer._id})
   }
@@ -208,7 +218,8 @@ export async function ledger(req:IncomingMessage,res:ServerResponse,db:Db,store_
     const preferred_language=clean(body.language,2)
     if(body.phone&&!phone)return reply(400,{error:'Enter a valid Indian mobile number.'})
     if(body.email&&!email)return reply(400,{error:'Enter a valid email address.'})
-    const patch:Record<string,string>={}
+    const patch:Record<string,string|boolean>={}
+    if(body.whatsappConsent!==undefined)patch.whatsappConsent=body.whatsappConsent==='on'||body.whatsappConsent===true
     if(body.email!==undefined)patch.email=email
     if(body.flat!==undefined)patch.flat=clean(body.flat,24)
     if(body.phone!==undefined)patch.phone=phone

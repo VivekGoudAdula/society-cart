@@ -19,8 +19,9 @@ type Contact = {
   email?: string;
   preferred_language?: string;
   account?: string;
+  whatsappConsent?:boolean;
 };
-type Source = { ref: BillRef; label: string; contact: Contact; bill: Bill };
+export type Source = { ref: BillRef; label: string; contact: Contact; bill: Bill };
 const digest = (fields: unknown[]) =>
   createHash("sha256").update(JSON.stringify(fields)).digest("hex");
 const lang = (v: unknown) => (v === "hi" || v === "te" ? v : "en");
@@ -87,6 +88,15 @@ async function sources(db: Db, store_id: string, only?: BillRef) {
         .join(" · "),
     });
   }
+  if(only?.kind==='receipt'){
+    const saved=await db.collection<{_id:string;store_id:string;source:Source}>('orderReceipts')
+      .findOne({_id:only.id,store_id})
+    return saved?[saved.source]:[]
+  }
+  if(!only){
+    const receipts=await db.collection<{_id:string;store_id:string;source:Source}>('orderReceipts').find({store_id}).toArray()
+    result.push(...receipts.map(r=>r.source))
+  }
   if (!only || only.kind === "flat") {
     const spaces = await societies
       .find({ ...store, ...(only ? { _id: only.id } : {}) })
@@ -95,7 +105,7 @@ async function sources(db: Db, store_id: string, only?: BillRef) {
     // identifies one linked society and one customer for this store.
     const allSpaces = only ? await societies.find(store).toArray() : spaces;
     const customers = await db.collection<Customer & {store_id:string}>('khataCustomers')
-      .find({store_id},{projection:{name:1,flat:1,phone:1,email:1,preferred_language:1}}).toArray();
+      .find({store_id},{projection:{name:1,flat:1,phone:1,email:1,preferred_language:1,whatsappConsent:1}}).toArray();
     const normalizeFlat=(v:string)=>(v||'').toUpperCase().replace(/[\s-]/g,'');
     const normalizeName=(v:string)=>(v||'').normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g,' ');
     for (const { _id, room } of spaces) {
@@ -168,7 +178,7 @@ async function sources(db: Db, store_id: string, only?: BillRef) {
             lines,
             paid,
             { account: member?.account || current?.account, phone:khata?.phone, email:khata?.email,
-              preferred_language:khata?.preferred_language },
+              preferred_language:khata?.preferred_language,whatsappConsent:khata?.whatsappConsent },
             member?.account || member?.name || flat,
             { savings: c.saved(packs), society: room.name },
           );
@@ -209,6 +219,7 @@ async function sources(db: Db, store_id: string, only?: BillRef) {
           phone: order.phone,
           email: order.email,
           preferred_language: order.preferred_language,
+          whatsappConsent:order.whatsappConsent,
         },
         order._id,
         { declined: order.status === "Declined" },
@@ -251,6 +262,7 @@ async function sources(db: Db, store_id: string, only?: BillRef) {
             phone: c.phone,
             email: c.email,
             preferred_language: c.preferred_language,
+            whatsappConsent:c.whatsappConsent,
           },
           c._id,
           { entry: e.type },
@@ -265,14 +277,23 @@ export async function billChoices(
   db: Db,
   owner: string,
 ): Promise<BillChoice[]> {
-  return (await sources(db, owner))
-    .map(({ ref, bill, label }) => ({
+  const rows=await sources(db,owner)
+  const spaces=await db.collection<{_id:string;room:Room}>('societies').find({'room.storeOwner':owner},{projection:{'room.name':1}}).toArray()
+  const jobs=await db.collection<{key:string;channel:string;status:string;store_id:string}>('billDeliveryJobs').find({store_id:owner}).toArray()
+  return (await Promise.all(rows.map(async({ ref, bill, label,contact }) => {
+    const recipient=await contacts(db,contact)
+    const key=digest([ref])
+    const delivery=Object.fromEntries(jobs.filter(j=>j.key===key).map(j=>[j.channel,j.status]))
+    return {
       ref,
       label,
       date: bill.date,
       total: bill.total,
       entry: bill.entry,
-    }))
+      apartment:ref.kind==='flat'?spaces.find(s=>s._id===ref.id)?.room.name:label,
+      phone:recipient.phone,email:recipient.email,delivery,
+    }
+  })))
     .sort((a, b) => b.date - a.date);
 }
 
@@ -280,7 +301,7 @@ export async function issueBill(db: Db, store_id: string, ref: BillRef) {
   if (
     !ref ||
     typeof ref.id !== "string" ||
-    !["flat", "order", "entry"].includes(ref.kind)
+    !["flat", "order", "entry", "receipt"].includes(ref.kind)
   )
     return null;
   if (
@@ -317,7 +338,7 @@ export async function saveBillContact(db:Db,store_id:string,token:unknown,phone:
   return (await links(db).updateOne({_id:link._id,store_id,token},{$set:{contact:{phone:p,email:e}}})).matchedCount===1
 }
 
-async function contacts(db: Db, contact: Contact) {
+export async function contacts(db: Db, contact: Contact) {
   if (contact.account) {
     const user = await db
       .collection<{
@@ -326,17 +347,24 @@ async function contacts(db: Db, contact: Contact) {
         role: string;
         phone?: string;
         billingEmail?: string;
+        whatsappConsent?:boolean;
       }>("users")
       .findOne(
         { _id: contact.account, role: "resident" },
-        { projection: { email: 1, phone: 1, billingEmail: 1 } },
+        { projection: { email: 1, phone: 1, billingEmail: 1, whatsappConsent:1 } },
       );
     return {
       email: billingEmail(user?.billingEmail || user?.email) || billingEmail(contact.email),
       phone: mobile(contact.phone) || mobile(user?.phone || user?.email),
+      whatsappConsent:contact.whatsappConsent || user?.whatsappConsent || false,
     };
   }
-  return { email: billingEmail(contact.email), phone: mobile(contact.phone) };
+  return { email: billingEmail(contact.email), phone: mobile(contact.phone),whatsappConsent:!!contact.whatsappConsent };
+}
+
+export async function deliveryContact(db:Db,owner:string,ref:BillRef){
+  const [source]=await sources(db,owner,ref)
+  return source?contacts(db,source.contact):null
 }
 
 // Resolve the recipient and PDF fields from a still-active, store-owned link.

@@ -58,3 +58,14 @@ Skip this for an empty pilot. Stop the old API and back up its SQLite files. Use
 Render Free sleeps after 15 minutes without traffic. Allow about a minute for startup and open the dashboard before judging. The initial session check retries automatically. A background tab pauses polling. A visible authenticated dashboard polls every three seconds. Monitor Atlas storage, traffic and Render usage. Keep the cohort small. Society data is embedded in one MongoDB document per society, so archive growing chat and history before reaching document limits. Plan separate backups. Email verification, password recovery and flat approval are outstanding. The login limiter uses the socket address and can be shared behind a proxy. Payments remain sandbox only.
 
 See [Render Free](https://render.com/docs/free), [Render outbound addresses](https://render.com/docs/outbound-ip-addresses), [Atlas network access](https://www.mongodb.com/docs/atlas/security/ip-access-list/) and [Atlas Free limits](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/).
+# Automatic bill delivery
+
+The Render API queues an order confirmation when a resident saves an order or a public customer submits one. The confirmation shows the price at that time. The final round bill uses the locked price. Editing an order can create a new confirmation.
+
+The merchant's **Send bill** table shows contact details and per-channel queue status. **Send all bills** queues the displayed records after confirmation. Already accepted messages are skipped. WhatsApp requires the customer's opt-in in Billing contact, the public order form, or Khata. A provider's accepted status does not guarantee delivery to the device.
+
+Set a random, long `BILL_DISPATCH_SECRET` on both Render and Vercel. On Render set `BILL_DISPATCH_URL` to your HTTPS Vercel origin followed by `/api/dispatch` and keep `SC_ORIGIN` set to the public site origin. On Vercel set `SC_PUBLIC_ORIGIN` to the same origin. Redeploy both services.
+
+For email, configure `SMTP_HOST`, `SMTP_PORT` (465 or 587), `SMTP_USER`, `SMTP_PASS`, and optionally `SMTP_FROM` on Vercel.
+
+For WhatsApp, configure `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_TEMPLATE`, and optionally `WHATSAPP_LANGUAGE` (defaults to `en`) on Vercel. Use an approved WhatsApp Business Cloud API utility template with three body parameters in order: customer name, amount in rupees, and the full bill URL. The sender and template must belong to the configured business. Meta may charge for messages. Test with an opted-in recipient and an approved sender before enabling production.

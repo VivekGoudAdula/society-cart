@@ -3,7 +3,7 @@ import type { Room, RoomStore } from "./room-api";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ClientSession } from "mongodb";
 
-type User = { _id: string; email: string; phone?:string; billingEmail?:string; salt: string; hash: string; name?:string; role?:'resident'|'coordinator'|'merchant'; address?:string };
+type User = { _id: string; email: string; phone?:string; billingEmail?:string; whatsappConsent?:boolean; salt: string; hash: string; name?:string; role?:'resident'|'coordinator'|'merchant'; address?:string };
 type Session = { _id: string; account: string; expires: Date };
 export async function connect(
   uri = process.env.MONGODB_URI,

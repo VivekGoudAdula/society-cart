@@ -5,7 +5,8 @@
   "buildCommand": "npm --prefix frontend run build:web",
   "outputDirectory": "frontend/dist",
   "functions": {
-    "api/ledger.mjs": { "includeFiles": "frontend/node_modules/@fontsource/noto-sans*/files/*-400-normal.woff" }
+    "api/ledger.mjs": { "includeFiles": "frontend/node_modules/@fontsource/noto-sans*/files/*-400-normal.woff" },
+    "api/dispatch.mjs": { "includeFiles": "frontend/node_modules/@fontsource/noto-sans*/files/*-400-normal.woff" }
   },
   "rewrites": [
     {

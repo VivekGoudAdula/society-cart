@@ -151,6 +151,7 @@ export default function PublicStore({ slug }: { slug: string }) {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [email,setEmail]=useState('')
+  const [whatsappConsent,setWhatsappConsent]=useState(false)
   const [flat, setFlat] = useState('')
   const [receipt, setReceipt] = useState<{
     id: string
@@ -445,6 +446,7 @@ export default function PublicStore({ slug }: { slug: string }) {
                             name,
                             phone,
                             email,
+                            whatsappConsent,
                             flat,
                             text,
                             items: draft,
@@ -460,6 +462,7 @@ export default function PublicStore({ slug }: { slug: string }) {
                       <label>{t.name}<input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></label>
                       <label>{t.phone}<input required type="tel" maxLength={20} placeholder="9876543210" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
                       <label>{t.email}<input type="email" autoComplete="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/></label>
+                      <label><input type="checkbox" checked={whatsappConsent} onChange={e=>setWhatsappConsent(e.target.checked)}/> Receive order bills on WhatsApp</label>
                       <label>{t.flat}<input maxLength={80} value={flat} onChange={(e) => setFlat(e.target.value)} /></label>
                       <button className="btn" disabled={busy}>
                         <Check size={17} /> {busy ? t.submitting : t.placeOrder}

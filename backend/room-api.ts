@@ -75,6 +75,7 @@ export function roomApi(
   db: RoomStore,
   gateway = sandbox,
   getKeys = credentials,
+  rawDb?:import('mongodb').Db,
 ) {
   const database = !db.seed;
   async function persist(code: string, room: Room, create = false) {
@@ -788,6 +789,12 @@ export function roomApi(
       const data = atomic && db.transaction
         ? await db.transaction(()=>handle(body,account,accountRole))
         : await handle(body, account, accountRole);
+      if(body.action==='order' && rawDb && account){
+        try{await orderReceipt(rawDb,String(body.code||'').toUpperCase(),account)}catch{
+          // The order is already committed. Do not tell the resident it failed.
+          console.error('Could not queue order receipt')
+        }
+      }
       res.end(JSON.stringify(data));
     } catch (e) {
       res.statusCode =
@@ -808,3 +815,4 @@ export function roomApi(
     }
   };
 }
+import {orderReceipt} from './bill-delivery'

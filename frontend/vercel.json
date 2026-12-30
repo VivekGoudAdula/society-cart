@@ -5,7 +5,8 @@
   "buildCommand": "npm run build:web",
   "outputDirectory": "dist",
   "functions": {
-    "api/ledger.mjs": { "includeFiles": "node_modules/@fontsource/noto-sans*/files/*-400-normal.woff" }
+    "api/ledger.mjs": { "includeFiles": "node_modules/@fontsource/noto-sans*/files/*-400-normal.woff" },
+    "api/dispatch.mjs": { "includeFiles": "node_modules/@fontsource/noto-sans*/files/*-400-normal.woff" }
   },
   "rewrites": [
     {"source":"/b/:token","destination":"/index.html"},

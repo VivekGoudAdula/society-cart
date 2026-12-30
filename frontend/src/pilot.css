@@ -593,6 +593,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .billing-contact { display:grid; gap:14px; }
 .billing-contact label { display:grid; gap:6px; font-size:14px; font-weight:700; }
 .billing-contact input { border:1px solid var(--line); border-radius:12px; padding:12px; width:100%; min-width:0; font:inherit; }
+.billing-contact input[type=checkbox] { width:auto; justify-self:start; }
 .billing-contact small,.join .billing-help { line-height:1.4; color:#546b60; font-weight:400; }
 .today-pill { display: inline-flex; align-items: center; justify-content: center; padding: 3px 10px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 12px; font-weight: 700; }
 .today-pill.alert { background: #fee2e2; color: #991b1b; }

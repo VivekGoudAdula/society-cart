@@ -186,7 +186,7 @@ function BillDialog({ target, close }: { target: Target; close: () => void }) {
   const t = words[language]
   const [choices, setChoices] = useState<BillChoice[]>()
   const [selection, select] = useState<BillRef | undefined>(
-    target.kind === 'entry' || target.kind === 'flat' || target.kind === 'order'
+    target.kind === 'entry' || target.kind === 'flat' || target.kind === 'order' || target.kind==='receipt'
       ? target
       : undefined,
   )
@@ -228,25 +228,15 @@ function BillDialog({ target, close }: { target: Target; close: () => void }) {
     }
   }, [selection, target, t])
   return (
-    <Dialog title={selection ? t.send : t.choose} close={close}>
+    <Dialog title={selection ? t.send : language==='hi'?'बिल और डिलीवरी':language==='te'?'బిల్లులు, డెలివరీ':'Bills & delivery'} close={close}>
       <div className="sc-bill-dialog">
         {selection && choices && (
           <button className="sc-send" onClick={() => select(undefined)}>
             ← {t.back}
           </button>
         )}
-        {!selection &&
-          choices?.map(({ ref, label, date, total, entry }) => (
-            <button className="sc-bill-row" key={JSON.stringify(ref)} onClick={() => select(ref)}>
-              <span>
-                {label}
-                <small>
-                  {entry ? t[entry] : ref.kind === 'flat' ? t.flat : t.order} · {billDate(date)}
-                </small>
-              </span>
-              <strong>{money(total)}</strong>
-            </button>
-          ))}
+        {!selection && choices && choices.length>0 && <BillTable choices={choices}
+          preview={select} update={()=>request<BillChoice[]>('billChoices').then(all=>setChoices(all.filter(row=>target.kind==='entries'?row.ref.kind==='entry':target.kind==='incoming'?row.ref.kind!=='entry':target.kind==='round'?row.ref.kind==='flat'&&row.ref.id===target.id&&row.ref.round===target.round:true)))} />}
         {!selection && choices?.length === 0 && <p>{t.empty}</p>}
         {!notice && !issued && (selection || !choices) && <p role="status">{t.loading}</p>}
         {issued && (
@@ -272,6 +262,51 @@ function BillDialog({ target, close }: { target: Target; close: () => void }) {
       </div>
     </Dialog>
   )
+}
+
+function BillTable({choices,preview,update}:{choices:BillChoice[];preview:(ref:BillRef)=>void;update:()=>Promise<void>}){
+  const {language}=useBills()
+  const t=words[language]
+  const [busy,setBusy]=useState(false)
+  const [notice,setNotice]=useState('')
+  async function queue(refs:BillRef[]){
+    if(!window.confirm(language==='hi'?'बिल भेजने की कतार में जोड़ें?':language==='te'?'బిల్లులను పంపడానికి జోడించాలా?':'Queue these bills for email and WhatsApp delivery?'))return
+    setBusy(true)
+    try{
+      for(let i=0;i<refs.length;i+=100)await request('queueBills',{refs:refs.slice(i,i+100)})
+      await update()
+      setNotice(language==='hi'?'डिलीवरी कतार अपडेट हुई।':language==='te'?'డెలివరీ క్యూ అప్‌డేట్ అయింది.':'Delivery queue updated. Check channel status below.')
+    }catch{setNotice(t.error)}finally{setBusy(false)}
+  }
+  useEffect(()=>{
+    const timer=setInterval(()=>{update().catch(()=>{})},15000)
+    return ()=>clearInterval(timer)
+  },[update])
+  return <div className="sc-bill-table-wrap">
+    <div className="sc-table-head">
+      <strong>{choices.length} {language==='hi'?'बिल':language==='te'?'బిల్లులు':'bills'}</strong>
+      <button className="sc-send primary" disabled={busy} onClick={()=>queue(choices.map(c=>c.ref))}>
+        <Send size={16}/>{language==='hi'?'सभी बिल भेजें':language==='te'?'అన్ని బిల్లులు పంపండి':'Send all bills'}
+      </button>
+    </div>
+    {notice&&<p role="status">{notice}</p>}
+    <table className="sc-bill-table">
+      <thead><tr>{(language==='hi'?['ग्राहक / फ्लैट','सोसायटी','तारीख','राशि','मोबाइल','ईमेल','डिलीवरी','कार्रवाई']:
+        language==='te'?['కస్టమర్ / ఫ్లాట్','సొసైటీ','తేదీ','మొత్తం','మొబైల్','ఈమెయిల్','స్థితి','చర్య']:
+        ['Customer / flat','Apartment','Date','Amount','Mobile','Email','Delivery','Action']).map(h=><th key={h}>{h}</th>)}</tr></thead>
+      <tbody>{choices.map(c=><tr key={JSON.stringify(c.ref)}>
+        <td><strong>{c.label}</strong><small>{c.entry?t[c.entry]:c.ref.kind==='receipt'?'Order confirmation':c.ref.kind==='flat'?t.flat:t.order}</small></td>
+        <td>{c.apartment||'—'}</td><td>{billDate(c.date)}</td><td>{money(c.total)}</td>
+        <td>{c.phone||'—'}</td><td>{c.email||'—'}</td>
+        <td><small>Email · {c.delivery?.email||'—'}</small><small>WhatsApp · {c.delivery?.whatsapp||'—'}</small></td>
+        <td><button className="sc-send" disabled={busy} onClick={()=>queue([c.ref])}>{t.send}</button>
+          <button className="sc-send" onClick={()=>preview(c.ref)}>{t.bill}</button></td>
+      </tr>)}</tbody>
+    </table>
+    <p className="sc-table-note">{language==='hi'?'WhatsApp के लिए ग्राहक की सहमति और Business सेटिंग चाहिए।':
+      language==='te'?'WhatsApp కోసం కస్టమర్ అనుమతి, Business సెట్టింగ్‌లు అవసరం.':
+      'New orders are queued automatically. WhatsApp requires customer consent and Business Cloud configuration. Accepted means the provider accepted the message.'}</p>
+  </div>
 }
 
 function Share({

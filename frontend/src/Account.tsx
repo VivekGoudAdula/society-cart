@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowRight, LogOut } from 'lucide-react'
 import { Dialog, Logo } from './Shared'
 export type Profile = { code: string; label: string; token: string }
-export type Account = { email: string; phone?:string; billingEmail?:string; name:string; role:'resident'|'coordinator'|'merchant'; profiles: Profile[]; refreshContact?:(phone:string,billingEmail:string)=>void }
+export type Account = { email: string; phone?:string; billingEmail?:string; whatsappConsent?:boolean; name:string; role:'resident'|'coordinator'|'merchant'; profiles: Profile[]; refreshContact?:(phone:string,billingEmail:string,consent?:boolean)=>void }
 export const secured = !!document.querySelector('meta[name="society-accounts"]')
 async function auth(action: string, body = {}, signal?: AbortSignal) {
   const res = await fetch('/api/auth/' + action, {
@@ -35,12 +35,13 @@ export function ContactSettings({account,close}:{account:Account;close:()=>void}
       setBusy(true);fail('')
       try{
         await auth('contact',data)
-        account.refreshContact?.(String(data.phone).replace(/\D/g,''),String(data.email))
+        account.refreshContact?.(String(data.phone).replace(/\D/g,''),String(data.email),data.whatsappConsent==='on')
         setSaved(true)
       }catch(err){fail((err as Error).message)}finally{setBusy(false)}
     }}>
       <MobileField phone={account.phone}/>
       <label>Bill email<input type="email" autoComplete="email" name="email" required maxLength={254} defaultValue={account.billingEmail}/></label>
+      <label><input type="checkbox" name="whatsappConsent" defaultChecked={account.whatsappConsent}/> Receive order bills on WhatsApp</label>
       <small>Your store uses these details for bills and receipts. Your original sign-in still works.</small>
       {error&&<span role="alert">{error}</span>}
       <button className="btn" disabled={busy}>{busy?'Saving…':'Save contact'}</button>
@@ -111,7 +112,7 @@ export function AccountGate({ children }: { children: (a: Account) => ReactNode 
           : 'Opening Society Cart…'}
       </div>
     )
-  if (account) return children({...account,refreshContact:(phone,billingEmail)=>set({...account,phone,billingEmail})})
+  if (account) return children({...account,refreshContact:(phone,billingEmail,whatsappConsent)=>set({...account,phone,billingEmail,whatsappConsent})})
   return (
     <main className="join">
       <div className="garden">
@@ -168,6 +169,7 @@ export function AccountGate({ children }: { children: (a: Account) => ReactNode 
             <input required type={register?'email':'text'} autoComplete={register?'email':'username'} name="email" maxLength={254} />
           </label>
           {register && <MobileField/>}
+          {register && <label><input type="checkbox" name="whatsappConsent"/> Receive order bills on WhatsApp</label>}
           {register && <fieldset className="role-choice"><legend>Choose your role</legend>
             {([['resident','Resident'],['coordinator','Society Coordinator'],['merchant','Kirana Merchant']] as const).map(([id,label])=><label key={id}><input type="radio" name="selectedRole" checked={role===id} onChange={()=>selectRole(id)}/>{label}</label>)}
           </fieldset>}

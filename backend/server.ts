@@ -8,6 +8,7 @@ import { roomApi } from "./room-api";
 import { voiceRequest } from "./voice";
 import { ledger } from "./ledger";
 import { findStoreBySlug, publicStoreApi } from "./public-store";
+import {processBillJobs} from './bill-delivery'
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const dist = resolve(root, "frontend/dist");
@@ -29,7 +30,7 @@ if (
   );
 const db = await connect();
 const { auth, session } = accounts(db, secure);
-const room = roomApi(":memory:", db.store);
+const room = roomApi(":memory:", db.store,undefined,undefined,db.db);
 const types: Record<string, string> = {
   ".js": "text/javascript",
   ".css": "text/css",
@@ -122,5 +123,12 @@ const server = createServer(async (req, res) => {
 server.listen(port, publicHost ? "0.0.0.0" : "127.0.0.1", () =>
   console.log("Society Cart listening at " + origin),
 );
+let delivering=false
+const deliveryTimer=setInterval(async()=>{
+  if(delivering)return
+  delivering=true
+  try{await processBillJobs(db.db)}catch{console.error('Bill delivery worker unavailable')}finally{delivering=false}
+},10000)
+deliveryTimer.unref()
 for (const signal of ["SIGINT", "SIGTERM"])
   process.once(signal, () => server.close(() => db.client.close()));

@@ -2,7 +2,7 @@ import type { MerchantLanguage } from './merchantLanguage'
 
 export type BillRef =
   | { kind: 'flat'; id: string; round: number; flat: string }
-  | { kind: 'order' | 'entry'; id: string }
+  | { kind: 'order' | 'entry' | 'receipt'; id: string }
 
 export type BillLine = { name: string; qty: string; rate: number | null; amount: number | null }
 export type Bill = {
@@ -27,6 +27,10 @@ export type BillChoice = {
   date: number
   total: number
   entry?: Bill['entry']
+  apartment?:string
+  phone?:string
+  email?:string
+  delivery?:{email?:string;whatsapp?:string}
 }
 export type IssuedBill = {
   bill: Bill

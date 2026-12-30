@@ -110,17 +110,19 @@ export default function Khata({language,shop,bill}:{language:MerchantLanguage;sh
     <details ref={addCustomer} open={Boolean(bill?.customerName && !rows.length)||undefined}><summary>Add customer</summary><form className="simple-form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=Object.fromEntries(new FormData(form));act(async()=>{const r=await api('customer',data);await load();select(r.id);filter('');setReviewError('');form.reset();if(addCustomer.current)addCustomer.current.open=false})}}>
       <label>Customer name<input key={draftName} required name="name" maxLength={80} defaultValue={draftName||bill?.customerName||''}/></label><label>Phone<input name="phone" type="tel" defaultValue={bill?.customerPhone||''}/></label><label>Flat<input name="flat" defaultValue={bill?.flat||''}/></label>
       <label>{words[language].contactEmail}<input name="email" type="email" maxLength={254} defaultValue={bill?.customerEmail||''}/></label>
+      <label><input type="checkbox" name="whatsappConsent"/> Customer agreed to WhatsApp bills</label>
       <label>Preferred language<select name="language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="te">తెలుగు</option></select></label><button>Add customer</button></form></details>
     {customer && <><h3>{customer.name} · {money(selectedBalance)}</h3>
       {renderReminderActions(customer,true)}
       <form key={customer._id} className="simple-form" onSubmit={e=>{
         e.preventDefault()
         const fields=Object.fromEntries(new FormData(e.currentTarget))
-        act(async()=>{await api('updateCustomer',{customer:customer._id,...fields});copyStatus(words[language].savedContact);await load()})
+        act(async()=>{await api('updateCustomer',{customer:customer._id,...fields,whatsappConsent:fields.whatsappConsent==='on'});copyStatus(words[language].savedContact);await load()})
       }}>
         <label>{t.phoneLabel}<input type="tel" name="phone" defaultValue={customer.phone} placeholder="9876543210"/></label>
         <label>Flat number<input name="flat" defaultValue={customer.flat} maxLength={24} placeholder="101"/></label>
         <label>{words[language].contactEmail}<input type="email" name="email" defaultValue={customer.email} maxLength={254}/></label>
+        <label><input type="checkbox" name="whatsappConsent" defaultChecked={customer.whatsappConsent}/> Customer agreed to WhatsApp bills</label>
         <button disabled={busy}>{words[language].saveContact}</button>
         {copied===words[language].savedContact&&<small role="status">{copied}</small>}
       </form>

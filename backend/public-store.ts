@@ -5,6 +5,7 @@ import type { Product } from "../frontend/src/catalog";
 import type { Room } from "./room-api";
 import { readBill } from "./bills";
 import {billingEmail,mobile} from '../frontend/src/contacts'
+import {enqueue} from './bill-delivery'
 import {
   cleanProductPhrase,
   extract,
@@ -45,6 +46,7 @@ export type PublicOrderItem =
     };
 
 export type PublicOrder = {
+  whatsappConsent?:boolean;
   email?: string;
   preferred_language?: "hi" | "te" | "en";
   _id: string;
@@ -385,6 +387,7 @@ export async function publicStoreApi(
       name,
       phone,
       email,
+      whatsappConsent:body.whatsappConsent===true,
       flat,
       rawText,
       items: verified,
@@ -396,6 +399,9 @@ export async function publicStoreApi(
       updated_at: now,
     };
     await db.collection<PublicOrder>("publicOrders").insertOne(order);
+    try{await enqueue(db,found.storeId,{kind:'order',id:order._id})}catch{
+      console.error('Could not queue store order receipt')
+    }
     return reply(201, {
       id: order._id,
       store: order.store,

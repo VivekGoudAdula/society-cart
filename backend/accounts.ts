@@ -75,7 +75,7 @@ export function accounts(db: Database, secure: boolean) {
       if (!user) return send(200, null);
       const profile = await db.users.findOne(
         { _id: user.id },
-        { projection: { email: 1, name:1, role:1, phone:1, billingEmail:1 } },
+        { projection: { email: 1, name:1, role:1, phone:1, billingEmail:1, whatsappConsent:1 } },
       );
       if (!profile) return send(200, null);
       if (!profile.role) return send(409,{error:'This older account needs a role migration before sign-in.'});
@@ -90,6 +90,7 @@ export function accounts(db: Database, secure: boolean) {
         email: profile.email,
         phone: profile.phone || mobile(profile.email),
         billingEmail: profile.billingEmail || billingEmail(profile.email),
+        whatsappConsent:!!profile.whatsappConsent,
         name: profile.name,
         role: profile.role,
         profiles: await db.profiles(user.id),
@@ -150,7 +151,7 @@ export function accounts(db: Database, secure: boolean) {
       if(existing&&existing._id!==user?.id)return send(409,{error:'This number is already used for sign-in.'})
       if(action==='contact'&&user){
         try{
-          await db.users.updateOne({_id:user.id},{$set:{phone,billingEmail:email}})
+          await db.users.updateOne({_id:user.id},{$set:{phone,billingEmail:email,whatsappConsent:data.whatsappConsent==='on'}})
           return send(200,{ok:true})
         }catch(e){
           if(e instanceof MongoServerError&&e.code===11000)return send(409,{error:'This mobile number is already registered.'})
@@ -195,6 +196,7 @@ export function accounts(db: Database, secure: boolean) {
             _id: id,
             email,
             phone,
+            whatsappConsent:data.whatsappConsent==='on',
             salt,
             hash: hash.toString("hex"),
             name,role,address,

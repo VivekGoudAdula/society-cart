@@ -20,6 +20,15 @@ dialog:has(.sc-bill-dialog) {
   width: min(94%, 620px);
   max-height: 90dvh;
 }
+dialog:has(.sc-bill-table-wrap) {width:min(96vw,1120px);max-width:96vw}
+.sc-bill-table-wrap {width:100%;min-width:0;overflow-x:auto}
+.sc-table-head {display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.sc-bill-table {border-collapse:collapse;width:100%;min-width:780px;font-size:13px;text-align:left}
+.sc-bill-table th {background:#edf6ea;color:#176b45;padding:12px 8px}
+.sc-bill-table td {padding:12px 8px;border-bottom:1px solid #dcebdc;vertical-align:middle;overflow-wrap:anywhere}
+.sc-bill-table td .sc-send {margin:3px}
+.sc-bill-table td small {font-size:11px}
+.sc-table-note {font-size:13px;color:#546b60;margin-top:14px}
 .sc-bill-dialog {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
